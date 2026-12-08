@@ -46,3 +46,5 @@ npm run build:client
 ## Deployment
 - **Frontend**: Deploy `client/` to **Vercel** (`client/vercel.json` included). Set `VITE_API_URL=https://your-render-api.onrender.com/api`.
 - **Backend**: Deploy `server/` to **Render** (`render.yaml` included). Set `MONGODB_URI`, `JWT_SECRET`, `CLIENT_URL`, `CLOUDINARY_*`, and `RESEND_API_KEY`.
+
+  DEVELOPED BY UMASHANKER MARKANDE
