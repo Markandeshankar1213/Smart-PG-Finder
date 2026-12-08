@@ -3,17 +3,19 @@ import mongoose from 'mongoose';
 let memoryServer = null;
 
 /**
- * Connects to MongoDB Atlas / local URI, or starts an in-memory MongoDB instance
- * when USE_MEMORY_DB=true or no MONGODB_URI is provided in development/test.
+ * Connects to MongoDB Atlas / local URI (defaults to mongodb://127.0.0.1:27017/smartpg in dev),
+ * or starts an in-memory MongoDB instance ONLY when USE_MEMORY_DB=true.
  */
 export async function connectDatabase() {
-  const useMemory =
-    process.env.USE_MEMORY_DB === 'true' ||
-    (!process.env.MONGODB_URI && process.env.NODE_ENV !== 'production');
+  const useMemory = process.env.USE_MEMORY_DB === 'true';
 
-  let uri = process.env.MONGODB_URI;
+  let uri =
+    process.env.MONGODB_URI ||
+    (process.env.NODE_ENV !== 'production' && !useMemory
+      ? 'mongodb://127.0.0.1:27017/smartpg'
+      : '');
 
-  if (useMemory && !uri) {
+  if (useMemory && !process.env.MONGODB_URI) {
     const { MongoMemoryServer } = await import('mongodb-memory-server');
     memoryServer = await MongoMemoryServer.create();
     uri = memoryServer.getUri();
@@ -21,7 +23,7 @@ export async function connectDatabase() {
   }
 
   if (!uri) {
-    throw new Error('MONGODB_URI is required when USE_MEMORY_DB is disabled.');
+    throw new Error('MONGODB_URI is required in production when USE_MEMORY_DB is disabled.');
   }
 
   await mongoose.connect(uri);

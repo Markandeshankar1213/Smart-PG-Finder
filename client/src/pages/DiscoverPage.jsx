@@ -536,18 +536,22 @@ export default function DiscoverPage() {
           ) : properties.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
               <p className="font-display text-base font-bold text-slate-800">
-                No verified listings match these filters
+                No verified listings found
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                Try increasing your search radius or clearing lifestyle/amenity filters.
+                {filters.search || filters.city || filters.type || filters.genderAllowed || landmarkPin
+                  ? 'Try adjusting your filters or increasing your search radius.'
+                  : 'Verified PGs and shared flats added by property owners will appear here once approved by an admin.'}
               </p>
-              <button
-                type="button"
-                onClick={handleResetAll}
-                className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                Reset All Filters
-              </button>
+              {(filters.search || filters.city || filters.type || filters.genderAllowed || landmarkPin) && (
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Reset All Filters
+                </button>
+              )}
             </div>
           ) : (
             <div

@@ -21,7 +21,7 @@ async function startServer() {
     Review.syncIndexes(),
   ]);
 
-  if (process.env.AUTO_SEED !== 'false') {
+  if (process.env.AUTO_SEED === 'true') {
     const seedResult = await runSeed({ force: false });
     if (!seedResult.skipped) {
       console.log('[Seed] Initialized database with starter users and properties.');
