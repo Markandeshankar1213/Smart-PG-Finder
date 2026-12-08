@@ -1,0 +1,274 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
+import { createApp } from '../src/app.js';
+import { runSeed } from '../src/seed/seedData.js';
+import { Property } from '../src/models/Property.js';
+import { VisitBooking } from '../src/models/VisitBooking.js';
+import { Review } from '../src/models/Review.js';
+import { User } from '../src/models/User.js';
+
+let app;
+
+test.before(async () => {
+  process.env.NODE_ENV = 'test';
+  process.env.USE_MEMORY_DB = 'true';
+  delete process.env.MONGODB_URI;
+  await connectDatabase();
+  await Promise.all([
+    User.syncIndexes(),
+    Property.syncIndexes(),
+    VisitBooking.syncIndexes(),
+    Review.syncIndexes(),
+  ]);
+  await runSeed({ force: true });
+  app = createApp();
+});
+
+test.after(async () => {
+  await disconnectDatabase();
+});
+
+test('GET /api/health returns ok', async () => {
+  const res = await request(app).get('/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, 'ok');
+});
+
+test('RBAC blocks unauthorized roles across endpoints', async () => {
+  const tenantLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'tenant@smartpg.in', password: 'Demo@123' });
+  assert.equal(tenantLogin.status, 200);
+  const tenantToken = tenantLogin.body.token;
+
+  const adminRes = await request(app)
+    .get('/api/admin/stats')
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(adminRes.status, 403);
+
+  const createPropRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ title: 'Illegal PG' });
+  assert.equal(createPropRes.status, 403);
+});
+
+test('GET /api/properties/meta returns cities and popular hubs from verified DB listings', async () => {
+  const res = await request(app).get('/api/properties/meta');
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.cities));
+  assert.ok(res.body.cities.includes('Bengaluru'));
+  assert.ok(Array.isArray(res.body.hubs));
+  assert.ok(res.body.hubs.length >= 1);
+  // Bellandur pending property should not appear in verified hubs
+  assert.ok(!res.body.hubs.some((h) => h.name === 'RMZ Ecospace'));
+});
+
+test('Geospatial radius query returns nearby verified listings with distanceKm', async () => {
+  // Search within 3 km of Koramangala (12.9352, 77.6245)
+  const res = await request(app).get(
+    '/api/properties?lat=12.9352&lng=77.6245&radiusKm=3'
+  );
+  assert.equal(res.status, 200);
+  assert.ok(res.body.properties.length >= 1);
+  assert.equal(res.body.properties[0].city, 'Bengaluru');
+  assert.equal(typeof res.body.properties[0].distanceKm, 'number');
+  // Ensure Delhi/Pune properties are excluded
+  assert.ok(res.body.properties.every((p) => p.city === 'Bengaluru'));
+});
+
+test('Admin verification gate hides unverified properties until approved', async () => {
+  const ownerLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'owner@smartpg.in', password: 'Demo@123' });
+  const ownerToken = ownerLogin.body.token;
+
+  const adminLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'admin@smartpg.in', password: 'Demo@123' });
+  const adminToken = adminLogin.body.token;
+
+  const createRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({
+      title: 'Test Verification PG',
+      description: 'Freshly submitted listing awaiting admin approval.',
+      city: 'Bengaluru',
+      locality: 'Whitefield',
+      address: 'ITPL Main Rd, Whitefield',
+      type: 'PG',
+      genderAllowed: 'Co-ed',
+      rentMonthly: 11000,
+      deposit: 15000,
+      totalBeds: 6,
+      availableBeds: 6,
+      latitude: 12.9698,
+      longitude: 77.75,
+    });
+  assert.equal(createRes.status, 201);
+  assert.equal(createRes.body.property.isVerified, false);
+  const newPropId = createRes.body.property._id;
+
+  const publicBefore = await request(app).get('/api/properties?search=Test%20Verification%20PG');
+  assert.equal(publicBefore.body.properties.length, 0);
+
+  const verifyRes = await request(app)
+    .patch(`/api/admin/properties/${newPropId}/verify`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isVerified: true, verificationNotes: 'Docs checked' });
+  assert.equal(verifyRes.status, 200);
+  assert.equal(verifyRes.body.property.isVerified, true);
+
+  const publicAfter = await request(app).get('/api/properties?search=Test%20Verification%20PG');
+  assert.equal(publicAfter.body.properties.length, 1);
+});
+
+test('Partial unique compound index prevents slot clashes and allows post-visit review', async () => {
+  const tenantLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'kabir@smartpg.in', password: 'Demo@123' });
+  const tenantToken = tenantLogin.body.token;
+
+  const ownerLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'owner@smartpg.in', password: 'Demo@123' });
+  const ownerToken = ownerLogin.body.token;
+
+  const propRes = await request(app).get('/api/properties?city=Bengaluru');
+  const targetProp = propRes.body.properties.find((p) => p.title.includes('BTM Scholars'));
+  assert.ok(targetProp);
+
+  const visitDate = '2026-12-20';
+  const timeSlot = '10:00 - 10:30';
+
+  // Review before completed visit must fail with 403
+  const earlyReview = await request(app)
+    .post('/api/reviews')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({
+      propertyId: targetProp._id,
+      rating: 5,
+      cleanlinessScore: 5,
+      foodScore: 5,
+      comment: 'Trying before visiting',
+    });
+  assert.equal(earlyReview.status, 403);
+
+  // First booking succeeds
+  const firstBook = await request(app)
+    .post('/api/visits')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ propertyId: targetProp._id, visitDate, timeSlot, notes: 'First' });
+  assert.equal(firstBook.status, 201);
+  const bookingId = firstBook.body.booking._id;
+
+  // Duplicate slot booking fails with 409 Conflict
+  const clashBook = await request(app)
+    .post('/api/visits')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ propertyId: targetProp._id, visitDate, timeSlot, notes: 'Clash' });
+  assert.equal(clashBook.status, 409);
+
+  // Owner marks visit completed
+  const completeRes = await request(app)
+    .patch(`/api/visits/${bookingId}`)
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({ status: 'completed', ownerMessage: 'Great meeting you' });
+  assert.equal(completeRes.status, 200);
+  assert.equal(completeRes.body.booking.status, 'completed');
+
+  // Now verified review succeeds
+  const validReview = await request(app)
+    .post('/api/reviews')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({
+      propertyId: targetProp._id,
+      rating: 4,
+      cleanlinessScore: 4,
+      foodScore: 5,
+      comment: 'Great value near Silk Board.',
+    });
+  assert.equal(validReview.status, 201);
+
+  // Duplicate review by same tenant fails with 409
+  const dupReview = await request(app)
+    .post('/api/reviews')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({
+      propertyId: targetProp._id,
+      rating: 5,
+      cleanlinessScore: 5,
+      foodScore: 5,
+      comment: 'Duplicate attempt',
+    });
+  assert.equal(dupReview.status, 409);
+});
+
+test('Owner can edit profile & property info and Admin can delete users/listings', async () => {
+  // Register a temporary owner
+  const regRes = await request(app).post('/api/auth/register').send({
+    name: 'Temp Owner',
+    email: 'temp.owner@smartpg.in',
+    password: 'Password123',
+    role: 'owner',
+    phone: '+91 90000 11111',
+  });
+  assert.equal(regRes.status, 201);
+  const tempOwnerToken = regRes.body.token;
+  const tempOwnerId = regRes.body.user.id;
+
+  // Owner updates their own profile info
+  const prefRes = await request(app)
+    .put('/api/auth/preferences')
+    .set('Authorization', `Bearer ${tempOwnerToken}`)
+    .send({ name: 'Updated Owner Name', phone: '+91 99999 88888' });
+  assert.equal(prefRes.status, 200);
+  assert.equal(prefRes.body.user.name, 'Updated Owner Name');
+  assert.equal(prefRes.body.user.phone, '+91 99999 88888');
+
+  // Owner creates and then edits a property
+  const createRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${tempOwnerToken}`)
+    .send({
+      title: 'Editable PG',
+      description: 'Initial description',
+      city: 'Bengaluru',
+      address: 'MG Road',
+      type: 'PG',
+      genderAllowed: 'Co-ed',
+      rentMonthly: 10000,
+      deposit: 15000,
+      totalBeds: 5,
+      availableBeds: 5,
+      latitude: 12.9716,
+      longitude: 77.5946,
+    });
+  assert.equal(createRes.status, 201);
+  const propId = createRes.body.property._id;
+
+  const editRes = await request(app)
+    .put(`/api/properties/${propId}`)
+    .set('Authorization', `Bearer ${tempOwnerToken}`)
+    .send({ title: 'Updated Editable PG', rentMonthly: 11500 });
+  assert.equal(editRes.status, 200);
+  assert.equal(editRes.body.property.title, 'Updated Editable PG');
+  assert.equal(editRes.body.property.rentMonthly, 11500);
+
+  // Admin deletes the temp owner (cascades property cleanup)
+  const adminLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'admin@smartpg.in', password: 'Demo@123' });
+  const adminToken = adminLogin.body.token;
+
+  const delUserRes = await request(app)
+    .delete(`/api/admin/users/${tempOwnerId}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(delUserRes.status, 200);
+
+  const checkProp = await request(app).get(`/api/properties/${propId}`);
+  assert.equal(checkProp.status, 404);
+});

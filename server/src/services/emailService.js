@@ -1,0 +1,84 @@
+import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
+
+let transporter = null;
+let resendClient = null;
+
+function getResend() {
+  if (!resendClient && process.env.RESEND_API_KEY) {
+    resendClient = new Resend(process.env.RESEND_API_KEY);
+  }
+  return resendClient;
+}
+
+function getSmtpTransporter() {
+  if (!transporter && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: Number(process.env.SMTP_PORT) === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+  }
+  return transporter;
+}
+
+/**
+ * Dispatches notification emails asynchronously via Resend or Nodemailer SMTP.
+ * Falls back to structured server logging in development when keys are absent.
+ */
+export async function sendNotificationEmail({ to, subject, html, text }) {
+  const from = process.env.EMAIL_FROM || 'Smart PG <noreply@smartpg.local>';
+
+  try {
+    const resend = getResend();
+    if (resend) {
+      await resend.emails.send({ from, to, subject, html, text });
+      return { provider: 'resend', delivered: true };
+    }
+
+    const smtp = getSmtpTransporter();
+    if (smtp) {
+      await smtp.sendMail({ from, to, subject, html, text });
+      return { provider: 'nodemailer', delivered: true };
+    }
+
+    if (process.env.NODE_ENV !== 'test') {
+      console.log(`[Email Preview] To: ${to} | Subject: ${subject}\n${text}`);
+    }
+    return { provider: 'console', delivered: true };
+  } catch (err) {
+    console.error('[Email Error]', err.message);
+    return { provider: 'error', delivered: false };
+  }
+}
+
+export async function sendBookingCreatedEmails({ booking, property, tenant, owner }) {
+  await Promise.allSettled([
+    sendNotificationEmail({
+      to: tenant.email,
+      subject: `Visit Request Received — ${property.title}`,
+      text: `Hi ${tenant.name}, your visit request for ${property.title} on ${booking.visitDate} (${booking.timeSlot}) is pending owner confirmation.`,
+      html: `<p>Hi <strong>${tenant.name}</strong>,</p><p>Your visit request for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> at <strong>${booking.timeSlot}</strong> has been sent to the owner.</p>`,
+    }),
+    sendNotificationEmail({
+      to: owner.email,
+      subject: `New Visit Request — ${property.title}`,
+      text: `Hi ${owner.name}, ${tenant.name} requested a property visit on ${booking.visitDate} (${booking.timeSlot}). Please approve or reschedule from your Owner Dashboard.`,
+      html: `<p>Hi <strong>${owner.name}</strong>,</p><p><strong>${tenant.name}</strong> requested a visit for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> (${booking.timeSlot}).</p>`,
+    }),
+  ]);
+}
+
+export async function sendBookingStatusEmail({ booking, property, tenant }) {
+  const statusLabel = booking.status.toUpperCase();
+  await sendNotificationEmail({
+    to: tenant.email,
+    subject: `Visit ${statusLabel} — ${property.title}`,
+    text: `Hi ${tenant.name}, your visit for ${property.title} on ${booking.visitDate} (${booking.timeSlot}) is now ${booking.status}.${booking.ownerMessage ? ` Note: ${booking.ownerMessage}` : ''}`,
+    html: `<p>Hi <strong>${tenant.name}</strong>,</p><p>Your scheduled visit for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> (${booking.timeSlot}) is now <strong>${statusLabel}</strong>.</p>${booking.ownerMessage ? `<p>Owner note: ${booking.ownerMessage}</p>` : ''}`,
+  });
+}
