@@ -75,7 +75,7 @@ export async function createVisitBooking(req, res, next) {
 
     const populated = await VisitBooking.findById(booking._id)
       .populate('propertyId', 'title city locality address images rentMonthly')
-      .populate('ownerId', 'name phone email');
+      .populate('ownerId', 'name');
 
     res.status(201).json({ booking: populated });
   } catch (err) {
@@ -92,8 +92,8 @@ export async function getMyBookings(req, res, next) {
 
     const bookings = await VisitBooking.find(filter)
       .populate('propertyId', 'title city locality address images rentMonthly type')
-      .populate('tenantId', 'name email phone preferences')
-      .populate('ownerId', 'name email phone')
+      .populate('tenantId', 'name preferences')
+      .populate('ownerId', 'name')
       .sort({ visitDate: 1, timeSlot: 1 });
 
     res.json({ bookings });
@@ -153,8 +153,8 @@ export async function updateBookingStatus(req, res, next) {
 
     const updated = await VisitBooking.findById(booking._id)
       .populate('propertyId', 'title city locality address images rentMonthly type')
-      .populate('tenantId', 'name email phone')
-      .populate('ownerId', 'name email phone');
+      .populate('tenantId', 'name')
+      .populate('ownerId', 'name');
 
     res.json({ booking: updated });
   } catch (err) {

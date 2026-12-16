@@ -12,6 +12,7 @@ function sanitizeUser(user) {
     phone: user.phone,
     preferences: user.preferences,
     savedProperties: user.savedProperties,
+    publicKey: user.publicKey || null,
     isActive: user.isActive,
     createdAt: user.createdAt,
   };

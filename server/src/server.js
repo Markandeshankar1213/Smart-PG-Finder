@@ -1,11 +1,15 @@
+import http from 'node:http';
 import dotenv from 'dotenv';
 import { connectDatabase } from './config/db.js';
 import { createApp } from './app.js';
+import { initSocketServer } from './socket.js';
 import { runSeed } from './seed/seedData.js';
 import { User } from './models/User.js';
 import { Property } from './models/Property.js';
 import { VisitBooking } from './models/VisitBooking.js';
 import { Review } from './models/Review.js';
+import { Conversation } from './models/Conversation.js';
+import { Message } from './models/Message.js';
 
 dotenv.config();
 
@@ -19,6 +23,8 @@ async function startServer() {
     Property.syncIndexes(),
     VisitBooking.syncIndexes(),
     Review.syncIndexes(),
+    Conversation.syncIndexes(),
+    Message.syncIndexes(),
   ]);
 
   if (process.env.AUTO_SEED === 'true') {
@@ -29,8 +35,11 @@ async function startServer() {
   }
 
   const app = createApp();
-  app.listen(PORT, () => {
-    console.log(`[Server] Smart PG API running at http://localhost:${PORT}`);
+  const httpServer = http.createServer(app);
+  initSocketServer(httpServer);
+
+  httpServer.listen(PORT, () => {
+    console.log(`[Server] Smart PG API + Socket.IO running at http://localhost:${PORT}`);
   });
 }
 

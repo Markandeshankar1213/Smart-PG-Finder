@@ -67,6 +67,11 @@ const userSchema = new mongoose.Schema(
         ref: 'Property',
       },
     ],
+    // Client-generated ECDH P-256 public key (JWK) for end-to-end encrypted chat
+    publicKey: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     isActive: {
       type: Boolean,
       default: true,

@@ -10,6 +10,7 @@ import propertyRoutes from './routes/propertyRoutes.js';
 import visitRoutes from './routes/visitRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -60,6 +61,7 @@ export function createApp() {
   app.use('/api/visits', visitRoutes);
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/chat', chatRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'API route not found' });

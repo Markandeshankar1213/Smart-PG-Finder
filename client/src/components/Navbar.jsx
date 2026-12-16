@@ -1,19 +1,67 @@
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Building2,
   Compass,
   Heart,
   Home,
+  Lock,
   LogOut,
   PlusCircle,
   ShieldCheck,
   UserCircle2,
 } from 'lucide-react';
+import { api } from '../services/api.js';
+import { connectSocket } from '../services/socket.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 
 export default function Navbar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user || !['tenant', 'owner'].includes(user.role)) {
+      setUnreadCount(0);
+      return;
+    }
+
+    const fetchUnread = () => {
+      api
+        .get('/chat/unread-count')
+        .then(({ data }) => setUnreadCount(data.unreadCount || 0))
+        .catch(() => {});
+    };
+
+    const handleUnreadUpdate = (payload) => {
+      if (typeof payload?.unreadCount === 'number') {
+        setUnreadCount(payload.unreadCount);
+      } else {
+        fetchUnread();
+      }
+    };
+
+    const handleWindowRefresh = (event) => {
+      handleUnreadUpdate(event?.detail);
+    };
+
+    fetchUnread();
+    window.addEventListener('smartpg:unread-refresh', handleWindowRefresh);
+
+    const sock = connectSocket();
+    if (sock) {
+      sock.on('chat:notification', fetchUnread);
+      sock.on('chat:read', handleUnreadUpdate);
+    }
+
+    return () => {
+      window.removeEventListener('smartpg:unread-refresh', handleWindowRefresh);
+      if (sock) {
+        sock.off('chat:notification', fetchUnread);
+        sock.off('chat:read', handleUnreadUpdate);
+      }
+    };
+  }, [user]);
 
   const handleLogout = async () => {
     await logout();
@@ -80,6 +128,18 @@ export default function Navbar() {
             <NavLink to="/admin" className={navClass}>
               <ShieldCheck className="h-4 w-4" />
               <span>Admin Moderation</span>
+            </NavLink>
+          )}
+
+          {user && ['tenant', 'owner'].includes(user.role) && (
+            <NavLink to="/messages" className={navClass}>
+              <Lock className="h-4 w-4 text-emerald-600" />
+              <span className="hidden sm:inline">Messages</span>
+              {unreadCount > 0 && (
+                <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              )}
             </NavLink>
           )}
         </nav>

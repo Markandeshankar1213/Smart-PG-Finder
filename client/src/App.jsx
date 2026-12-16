@@ -12,6 +12,7 @@ import TenantDashboard from './pages/TenantDashboard.jsx';
 import OwnerDashboard from './pages/OwnerDashboard.jsx';
 import OwnerAddPropertyPage from './pages/OwnerAddPropertyPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
+import MessagesPage from './pages/MessagesPage.jsx';
 
 export default function App() {
   const fetchMe = useAuthStore((s) => s.fetchMe);
@@ -69,6 +70,14 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['admin']}>
                   <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/messages"
+              element={
+                <ProtectedRoute roles={['tenant', 'owner']}>
+                  <MessagesPage />
                 </ProtectedRoute>
               }
             />

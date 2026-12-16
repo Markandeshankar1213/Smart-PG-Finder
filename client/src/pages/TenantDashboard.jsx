@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   CheckCircle2,
   Clock,
   Heart,
+  Lock,
+  MessageSquare,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ const STATUS_BADGE = {
 };
 
 export default function TenantDashboard() {
+  const navigate = useNavigate();
   const { user, updatePreferences, toggleWishlist } = useAuthStore();
   const [tab, setTab] = useState('visits');
   const [bookings, setBookings] = useState([]);
@@ -188,8 +191,11 @@ export default function TenantDashboard() {
                     >
                       {b.propertyId?.title}
                     </Link>
-                    <p className="text-xs text-slate-500">
-                      Owner: {b.ownerId?.name} ({b.ownerId?.phone || b.ownerId?.email})
+                    <p className="flex items-center gap-1 text-xs text-slate-500">
+                      <span>Owner: {b.ownerId?.name}</span>
+                      <span className="inline-flex items-center gap-0.5 text-emerald-700">
+                        • <Lock className="h-3 w-3" /> Private Chat
+                      </span>
                     </p>
                     {b.ownerMessage && (
                       <p className="mt-1 text-xs font-medium text-indigo-700">
@@ -200,6 +206,18 @@ export default function TenantDashboard() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { data } = await api.post('/chat/conversations', {
+                        propertyId: b.propertyId?._id,
+                      });
+                      navigate(`/messages?c=${data.conversation._id}`);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" /> Encrypted Chat
+                  </button>
                   {['pending', 'confirmed'].includes(b.status) && (
                     <button
                       type="button"

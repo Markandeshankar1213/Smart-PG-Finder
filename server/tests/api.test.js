@@ -272,3 +272,152 @@ test('Owner can edit profile & property info and Admin can delete users/listings
   const checkProp = await request(app).get(`/api/properties/${propId}`);
   assert.equal(checkProp.status, 404);
 });
+
+test('E2EE chat exchanges ciphertext only and never exposes personal phone numbers', async () => {
+  const { webcrypto } = await import('node:crypto');
+  const subtle = webcrypto.subtle;
+
+  const tenantLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'tenant@smartpg.in', password: 'Demo@123' });
+  const tenantToken = tenantLogin.body.token;
+
+  const ownerLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'owner@smartpg.in', password: 'Demo@123' });
+  const ownerToken = ownerLogin.body.token;
+
+  const adminLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'admin@smartpg.in', password: 'Demo@123' });
+  const adminToken = adminLogin.body.token;
+
+  // Generate real ECDH P-256 keys for both tenant and owner
+  const [tenantKeys, ownerKeys] = await Promise.all([
+    subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']),
+    subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']),
+  ]);
+
+  const [tenantPubJwk, ownerPubJwk] = await Promise.all([
+    subtle.exportKey('jwk', tenantKeys.publicKey),
+    subtle.exportKey('jwk', ownerKeys.publicKey),
+  ]);
+
+  await request(app)
+    .put('/api/chat/keys')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ publicKey: tenantPubJwk })
+    .expect(200);
+
+  await request(app)
+    .put('/api/chat/keys')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({ publicKey: ownerPubJwk })
+    .expect(200);
+
+  // Verify property detail hides owner phone & email
+  const propsRes = await request(app).get('/api/properties?city=Bengaluru');
+  const targetProp = propsRes.body.properties.find((p) => p.title.includes('Stanza Crest'));
+  const detailRes = await request(app).get(`/api/properties/${targetProp._id}`);
+  assert.equal(detailRes.status, 200);
+  assert.equal(detailRes.body.property.ownerId.phone, undefined);
+  assert.equal(detailRes.body.property.ownerId.email, undefined);
+
+  // Start conversation
+  const convoRes = await request(app)
+    .post('/api/chat/conversations')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ propertyId: targetProp._id });
+  assert.equal(convoRes.status, 200);
+  assert.equal(convoRes.body.conversation.ownerId.phone, undefined);
+  const convoId = convoRes.body.conversation._id;
+
+  // Plaintext attempt must be rejected by server
+  const rejectPlain = await request(app)
+    .post(`/api/chat/conversations/${convoId}/messages`)
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ plaintext: 'Hello unencrypted' });
+  assert.equal(rejectPlain.status, 400);
+
+  // Encrypt client-side with ECDH + AES-GCM
+  const tenantAes = await subtle.deriveKey(
+    { name: 'ECDH', public: ownerKeys.publicKey },
+    tenantKeys.privateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const iv = webcrypto.getRandomValues(new Uint8Array(12));
+  const secretMessage = 'Hi, is a single room available from next Monday?';
+  const encryptedBuf = await subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    tenantAes,
+    new TextEncoder().encode(secretMessage)
+  );
+
+  const sendRes = await request(app)
+    .post(`/api/chat/conversations/${convoId}/messages`)
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({
+      ciphertext: Buffer.from(encryptedBuf).toString('base64'),
+      iv: Buffer.from(iv).toString('base64'),
+      senderPublicKey: tenantPubJwk,
+      recipientPublicKey: ownerPubJwk,
+    });
+  assert.equal(sendRes.status, 201);
+  assert.ok(sendRes.body.message.ciphertext);
+
+  // Owner unread count is 1 before reading
+  const unreadBefore = await request(app)
+    .get('/api/chat/unread-count')
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(unreadBefore.status, 200);
+  assert.equal(unreadBefore.body.unreadCount, 1);
+
+  // Non-participant cannot read conversation
+  const outsiderRes = await request(app)
+    .get(`/api/chat/conversations/${convoId}/messages`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(outsiderRes.status, 403);
+
+  // Owner fetches and decrypts ciphertext back to original message
+  const ownerFetch = await request(app)
+    .get(`/api/chat/conversations/${convoId}/messages`)
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(ownerFetch.status, 200);
+  assert.equal(ownerFetch.body.unreadCount, 0);
+
+  const unreadAfter = await request(app)
+    .get('/api/chat/unread-count')
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(unreadAfter.status, 200);
+  assert.equal(unreadAfter.body.unreadCount, 0);
+
+  const markReadRes = await request(app)
+    .post(`/api/chat/conversations/${convoId}/read`)
+    .set('Authorization', `Bearer ${ownerToken}`);
+  assert.equal(markReadRes.status, 200);
+  assert.equal(markReadRes.body.unreadCount, 0);
+  const fetchedMsg = ownerFetch.body.messages.at(-1);
+
+  const importedSenderPub = await subtle.importKey(
+    'jwk',
+    fetchedMsg.senderPublicKey,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+  const ownerAes = await subtle.deriveKey(
+    { name: 'ECDH', public: importedSenderPub },
+    ownerKeys.privateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+  const decryptedBuf = await subtle.decrypt(
+    { name: 'AES-GCM', iv: Buffer.from(fetchedMsg.iv, 'base64') },
+    ownerAes,
+    Buffer.from(fetchedMsg.ciphertext, 'base64')
+  );
+  assert.equal(new TextDecoder().decode(decryptedBuf), secretMessage);
+});

@@ -217,7 +217,7 @@ export async function listProperties(req, res, next) {
 export async function getPropertyById(req, res, next) {
   try {
     const property = await Property.findById(req.params.id)
-      .populate('ownerId', 'name phone email')
+      .populate('ownerId', 'name publicKey')
       .lean();
 
     if (!property) {

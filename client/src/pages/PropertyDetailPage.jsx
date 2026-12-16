@@ -9,8 +9,9 @@ import {
   Clock,
   Flag,
   Heart,
+  Lock,
   MapPin,
-  Phone,
+  MessageSquare,
   ShieldAlert,
   Sparkles,
   Star,
@@ -621,7 +622,7 @@ export default function PropertyDetailPage() {
               </form>
             </div>
 
-            {/* Owner Card */}
+            {/* Owner Card — Encrypted Chat without Exposing Phone Number */}
             {property.ownerId && (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -635,12 +636,32 @@ export default function PropertyDetailPage() {
                     <p className="text-sm font-bold text-slate-900">
                       {property.ownerId.name}
                     </p>
-                    <p className="flex items-center gap-1 text-xs text-slate-500">
-                      <Phone className="h-3 w-3" />
-                      {property.ownerId.phone || 'Verified Owner'}
+                    <p className="flex items-center gap-1 text-xs text-emerald-700">
+                      <Lock className="h-3 w-3" />
+                      Phone number kept private
                     </p>
                   </div>
                 </div>
+
+                {user?.role !== 'owner' && user?.role !== 'admin' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!user) {
+                        navigate('/login');
+                        return;
+                      }
+                      const { data } = await api.post('/chat/conversations', {
+                        propertyId: property._id,
+                      });
+                      navigate(`/messages?c=${data.conversation._id}`);
+                    }}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    {user ? 'Message Owner (Encrypted)' : 'Sign In to Message Owner'}
+                  </button>
+                )}
               </div>
             )}
           </div>

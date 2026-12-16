@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 
-const getJwtSecret = () =>
+export const getJwtSecret = () =>
   process.env.JWT_SECRET || 'dev_smart_pg_secret_change_me';
 
 export function signToken(user) {
