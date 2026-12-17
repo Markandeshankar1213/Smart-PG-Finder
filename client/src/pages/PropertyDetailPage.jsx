@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -35,6 +35,7 @@ export default function PropertyDetailPage() {
   const navigate = useNavigate();
   const { user, toggleWishlist } = useAuthStore();
 
+  const visitSchedulerRef = useRef(null);
   const [property, setProperty] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [canReview, setCanReview] = useState(false);
@@ -178,14 +179,30 @@ export default function PropertyDetailPage() {
     );
   }
 
+  const handleMessageOwner = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const { data } = await api.post('/chat/conversations', {
+      propertyId: property._id,
+    });
+    navigate(`/messages?c=${data.conversation._id}`);
+  };
+
+  const scrollToVisitScheduler = () => {
+    visitSchedulerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const savedIds = new Set(
     (user?.savedProperties || []).map((p) => (typeof p === 'string' ? p : p._id))
   );
   const isSaved = savedIds.has(property._id);
   const [lng, lat] = property.location.coordinates;
+  const canTenantAct = user?.role !== 'owner' && user?.role !== 'admin';
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 pb-24 pt-5 sm:px-6 sm:py-6 lg:pb-6">
       <div className="mb-4 flex items-center justify-between">
         <Link
           to="/discover"
@@ -319,22 +336,22 @@ export default function PropertyDetailPage() {
               {property.landmark ? ` (Near ${property.landmark})` : ''}
             </p>
 
-            <div className="mt-5 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-3 sm:p-4">
               <div>
                 <p className="text-xs font-medium text-slate-500">Monthly Rent</p>
-                <p className="font-display text-lg font-extrabold text-slate-900">
+                <p className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
                   {formatCurrency(property.rentMonthly)}
                 </p>
               </div>
               <div>
                 <p className="text-xs font-medium text-slate-500">Security Deposit</p>
-                <p className="font-display text-lg font-extrabold text-slate-900">
+                <p className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
                   {formatCurrency(property.deposit)}
                 </p>
               </div>
-              <div>
+              <div className="col-span-2 border-t border-slate-200/70 pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
                 <p className="text-xs font-medium text-slate-500">Bed Availability</p>
-                <p className="flex items-center gap-1 font-display text-lg font-extrabold text-emerald-700">
+                <p className="flex items-center gap-1 font-display text-base font-extrabold text-emerald-700 sm:text-lg">
                   <BedDouble className="h-4 w-4" />
                   {property.availableBeds}/{property.totalBeds}
                 </p>
@@ -525,7 +542,7 @@ export default function PropertyDetailPage() {
         </div>
 
         {/* Right Sidebar: Conflict-Free Visit Scheduler + Owner Card */}
-        <div className="space-y-5 lg:col-span-4">
+        <div ref={visitSchedulerRef} className="space-y-5 scroll-mt-20 lg:col-span-4">
           <div className="sticky top-20 space-y-5">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-2">
@@ -643,23 +660,14 @@ export default function PropertyDetailPage() {
                   </div>
                 </div>
 
-                {user?.role !== 'owner' && user?.role !== 'admin' && (
+                {canTenantAct && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!user) {
-                        navigate('/login');
-                        return;
-                      }
-                      const { data } = await api.post('/chat/conversations', {
-                        propertyId: property._id,
-                      });
-                      navigate(`/messages?c=${data.conversation._id}`);
-                    }}
+                    onClick={handleMessageOwner}
                     className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
                   >
                     <MessageSquare className="h-4 w-4" />
-                    {user ? 'Message Owner (Encrypted)' : 'Sign In to Message Owner'}
+                    {user ? 'Message Owner' : 'Sign In to Message Owner'}
                   </button>
                 )}
               </div>
@@ -667,6 +675,45 @@ export default function PropertyDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Mobile Sticky Bottom Action Bar */}
+      {canTenantAct && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display text-base font-extrabold text-slate-900">
+                {formatCurrency(property.rentMonthly)}
+                <span className="text-xs font-medium text-slate-500">/mo</span>
+              </p>
+              <p className="text-[11px] font-medium text-emerald-700">
+                {property.availableBeds > 0
+                  ? `${property.availableBeds} bed${property.availableBeds > 1 ? 's' : ''} left`
+                  : 'Currently full'}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {property.ownerId && (
+                <button
+                  type="button"
+                  onClick={handleMessageOwner}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  <span>Chat</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={scrollToVisitScheduler}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm"
+              >
+                <Calendar className="h-4 w-4" />
+                <span>Book Visit</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

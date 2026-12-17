@@ -114,7 +114,7 @@ export default function TenantDashboard() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:inline-flex">
           {[
             { id: 'visits', label: `Visit Bookings (${bookings.length})` },
             { id: 'wishlist', label: `Saved (${savedProperties.length})` },
@@ -160,14 +160,14 @@ export default function TenantDashboard() {
                 key={b._id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center"
               >
-                <div className="flex items-center gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
                   <img
                     src={resolveImageUrl(b.propertyId?.images?.[0]?.url)}
                     alt=""
                     onError={handleImageError}
-                    className="h-20 w-24 shrink-0 rounded-xl object-cover"
+                    className="h-36 w-full shrink-0 rounded-xl object-cover sm:h-20 sm:w-24"
                   />
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase ${
@@ -205,7 +205,7 @@ export default function TenantDashboard() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={async () => {

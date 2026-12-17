@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Lock,
   MessageSquare,
   Send,
@@ -51,7 +52,12 @@ export default function MessagesPage() {
       const { data } = await api.get('/chat/conversations');
       const list = data.conversations || [];
       setConversations(list);
-      if (!selectedIdRef.current && list.length > 0) {
+      if (
+        !selectedIdRef.current &&
+        list.length > 0 &&
+        typeof window !== 'undefined' &&
+        window.innerWidth >= 768
+      ) {
         setSearchParams({ c: list[0]._id }, { replace: true });
       }
     } finally {
@@ -111,6 +117,9 @@ export default function MessagesPage() {
   useEffect(() => {
     if (selectedId) {
       loadMessages(selectedId);
+    } else {
+      setActiveConvo(null);
+      setMessages([]);
     }
   }, [selectedId, loadMessages]);
 
@@ -291,15 +300,23 @@ export default function MessagesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <h1 className="mb-4 flex items-center gap-2 font-display text-2xl font-extrabold text-slate-900">
+    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6 sm:py-6">
+      <h1
+        className={`mb-3 items-center gap-2 font-display text-xl font-extrabold text-slate-900 sm:mb-4 sm:text-2xl ${
+          selectedId ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <MessageSquare className="h-5 w-5 text-indigo-600" />
         Messages
       </h1>
 
-      <div className="grid h-[calc(100vh-13rem)] min-h-[500px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-12">
+      <div className="grid h-[calc(100dvh-7.5rem)] min-h-[460px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:h-[calc(100vh-13rem)] md:grid-cols-12">
         {/* Conversation List */}
-        <aside className="flex max-h-56 min-h-0 flex-col overflow-hidden border-b border-slate-200 md:col-span-4 md:max-h-none md:border-b-0 md:border-r">
+        <aside
+          className={`min-h-0 flex-col overflow-hidden border-slate-200 md:col-span-4 md:flex md:border-r ${
+            selectedId ? 'hidden' : 'flex'
+          }`}
+        >
           <div className="shrink-0 border-b border-slate-100 px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-400">
             Chats
           </div>
@@ -365,7 +382,11 @@ export default function MessagesPage() {
         </aside>
 
         {/* Active Chat Thread */}
-        <section className="flex min-h-0 flex-col overflow-hidden md:col-span-8">
+        <section
+          className={`min-h-0 flex-col overflow-hidden md:col-span-8 md:flex ${
+            selectedId ? 'flex' : 'hidden'
+          }`}
+        >
           {!activeConvo ? (
             <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-slate-400">
               <MessageSquare className="h-10 w-10 text-slate-300" />
@@ -376,13 +397,21 @@ export default function MessagesPage() {
           ) : (
             <>
               {/* Chat Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+              <div className="flex items-center justify-between border-b border-slate-100 px-3 py-3 sm:px-5">
+                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSearchParams({})}
+                    aria-label="Back to chats"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
                     <User className="h-4 w-4" />
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
                       {activePeer?.name}{' '}
                       <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
                         {activePeer?.role}
@@ -390,7 +419,7 @@ export default function MessagesPage() {
                     </p>
                     <Link
                       to={`/properties/${activeConvo.propertyId?._id}`}
-                      className="text-xs font-medium text-indigo-600 hover:underline"
+                      className="block truncate text-xs font-medium text-indigo-600 hover:underline"
                     >
                       {activeConvo.propertyId?.title} •{' '}
                       {formatCurrency(activeConvo.propertyId?.rentMonthly)}/mo

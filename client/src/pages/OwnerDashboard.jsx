@@ -278,14 +278,14 @@ export default function OwnerDashboard() {
                 key={prop._id}
                 className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-                <div className="flex gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
                   <img
                     src={resolveImageUrl(prop.images?.[0]?.url)}
                     alt={prop.title}
                     onError={handleImageError}
-                    className="h-24 w-28 shrink-0 rounded-xl object-cover"
+                    className="h-40 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-28"
                   />
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {prop.isVerified ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -314,7 +314,7 @@ export default function OwnerDashboard() {
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold text-slate-600">Vacant Beds:</span>
                     <div className="inline-flex items-center rounded-lg border border-slate-200">

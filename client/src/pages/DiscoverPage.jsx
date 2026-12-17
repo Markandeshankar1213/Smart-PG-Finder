@@ -42,6 +42,7 @@ export default function DiscoverPage() {
   const [loading, setLoading] = useState(true);
   const [highlightedId, setHighlightedId] = useState(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [showMap, setShowMap] = useState(false); // Clean grid default; user can toggle Map View anytime
   const [dbCities, setDbCities] = useState([]);
   const [dbHubs, setDbHubs] = useState([]);
@@ -167,23 +168,52 @@ export default function DiscoverPage() {
     await toggleWishlist(propertyId);
   };
 
+  const activeFilterCount =
+    (filters.city ? 1 : 0) +
+    (filters.type ? 1 : 0) +
+    (filters.genderAllowed ? 1 : 0) +
+    (filters.maxRent < 35000 ? 1 : 0) +
+    filters.amenities.length +
+    filters.lifestyleTags.length +
+    (filters.onlyAvailable ? 1 : 0) +
+    (landmarkPin ? 1 : 0);
+
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-6">
+    <div className="mx-auto max-w-[1440px] px-3 py-4 sm:px-6">
       {/* Filter & Landmark Bar */}
-      <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-          {/* Keyword search */}
-          <div className="relative md:col-span-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={filters.search}
-              onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
-              placeholder="Search PG, flat, locality, or college..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
+      <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12 md:gap-3">
+          {/* Keyword search + Mobile Filter/Reset row */}
+          <div className="flex items-center gap-2 md:col-span-4">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={filters.search}
+                onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
+                placeholder="Search PG, flat, locality, or college..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((v) => !v)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold md:hidden ${
+                showMobileFilters || activeFilterCount > 0
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-700'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
           </div>
 
+          <div
+            className={`${
+              showMobileFilters ? 'grid' : 'hidden'
+            } grid-cols-1 gap-2.5 sm:grid-cols-3 md:col-span-8 md:grid md:grid-cols-8 md:gap-3`}
+          >
           {/* City */}
           <div className="md:col-span-2">
             <select
@@ -235,7 +265,7 @@ export default function DiscoverPage() {
           </div>
 
           {/* More Filters + Reset */}
-          <div className="flex items-center gap-2 md:col-span-2">
+          <div className="flex items-center gap-2 sm:col-span-3 md:col-span-2">
             <button
               type="button"
               onClick={() => setShowAdvancedFilters((v) => !v)}
@@ -246,7 +276,7 @@ export default function DiscoverPage() {
               }`}
             >
               <SlidersHorizontal className="h-4 w-4" />
-              <span>Filters</span>
+              <span>More</span>
             </button>
             <button
               type="button"
@@ -257,18 +287,23 @@ export default function DiscoverPage() {
               <RotateCcw className="h-4 w-4" />
             </button>
           </div>
+          </div>
         </div>
 
         {/* Landmark Radius Search Row */}
-        <div className="mt-3 flex flex-col gap-3 border-t border-slate-100 pt-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          className={`${
+            showMobileFilters ? 'flex' : 'hidden'
+          } mt-3 flex-col gap-3 border-t border-slate-100 pt-3 md:flex lg:flex-row lg:items-center lg:justify-between`}
+        >
           <form onSubmit={handleLandmarkSearch} className="flex flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-[230px] flex-1">
+            <div className="relative w-full min-w-0 flex-1 sm:min-w-[230px]">
               <Crosshair className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rose-500" />
               <input
                 type="text"
                 value={landmarkQuery}
                 onChange={(e) => setLandmarkQuery(e.target.value)}
-                placeholder="Landmark radius search (e.g. Christ University, Indiranagar Metro)..."
+                placeholder="Landmark radius search (e.g. Christ University, Metro)..."
                 className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -353,8 +388,8 @@ export default function DiscoverPage() {
 
         {/* Dynamic Landmark Chips from Database */}
         {dbHubs.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-400">
+          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <span className="shrink-0 text-[11px] font-semibold text-slate-400">
               Popular Hubs:
             </span>
             {dbHubs.map((hub) => (
@@ -366,7 +401,7 @@ export default function DiscoverPage() {
                   setLandmarkQuery(hub.name);
                   setPinDropMode(false);
                 }}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
                   landmarkPin?.name === hub.name
                     ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -399,7 +434,11 @@ export default function DiscoverPage() {
 
         {/* Expanded Amenities & Roommate Lifestyle Filters */}
         {showAdvancedFilters && (
-          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 md:grid-cols-2">
+          <div
+            className={`${
+              showMobileFilters ? 'grid' : 'hidden'
+            } mt-4 grid-cols-1 gap-4 border-t border-slate-100 pt-4 md:grid md:grid-cols-2`}
+          >
             <div>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <Filter className="h-3.5 w-3.5" /> Amenities
@@ -578,8 +617,8 @@ export default function DiscoverPage() {
 
         {/* Optional Interactive Map Panel */}
         {showMap && (
-          <div className="lg:col-span-5">
-            <div className="sticky top-20 h-[480px] lg:h-[calc(100vh-7rem)]">
+          <div className="order-first lg:order-last lg:col-span-5">
+            <div className="h-[340px] lg:sticky lg:top-20 lg:h-[calc(100vh-7rem)]">
               <PropertyMap
                 properties={properties}
                 highlightedId={highlightedId}

@@ -87,7 +87,7 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:inline-flex">
           <button
             type="button"
             onClick={() => setTab('queue')}
@@ -194,14 +194,14 @@ export default function AdminDashboard() {
                   key={prop._id}
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center"
                 >
-                  <div className="flex gap-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
                     <img
                       src={resolveImageUrl(prop.images?.[0]?.url)}
                       alt={prop.title}
                       onError={handleImageError}
-                      className="h-24 w-32 shrink-0 rounded-xl object-cover"
+                      className="h-40 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-32"
                     />
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -296,8 +296,8 @@ export default function AdminDashboard() {
       )}
 
       {tab === 'users' && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="bg-slate-50 text-xs font-bold uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">User</th>
