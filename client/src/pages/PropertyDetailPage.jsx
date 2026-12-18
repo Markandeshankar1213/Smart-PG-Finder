@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   BedDouble,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   Flag,
@@ -12,6 +13,7 @@ import {
   Lock,
   MapPin,
   MessageSquare,
+  Share2,
   ShieldAlert,
   Sparkles,
   Star,
@@ -41,6 +43,7 @@ export default function PropertyDetailPage() {
   const [canReview, setCanReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeImg, setActiveImg] = useState(0);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   // Visit scheduler state
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -194,6 +197,25 @@ export default function PropertyDetailPage() {
     visitSchedulerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handleShareProperty = async () => {
+    const shareUrl = window.location.href;
+    const shareTitle = property.title;
+    const shareText = `${property.title} — ${formatCurrency(property.rentMonthly)}/mo in ${property.locality || property.city}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2000);
+      }
+    } catch {
+      // user cancelled share sheet
+    }
+  };
+
   const savedIds = new Set(
     (user?.savedProperties || []).map((p) => (typeof p === 'string' ? p : p._id))
   );
@@ -212,6 +234,23 @@ export default function PropertyDetailPage() {
         </Link>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleShareProperty}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {copiedShare ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="text-emerald-700">Copied</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="h-3.5 w-3.5" />
+                <span>Share</span>
+              </>
+            )}
+          </button>
           {user && (
             <button
               type="button"

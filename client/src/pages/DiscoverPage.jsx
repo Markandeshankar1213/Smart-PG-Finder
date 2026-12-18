@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   Crosshair,
   Filter,
   List,
+  LocateFixed,
   Map as MapIcon,
   RotateCcw,
   Search,
@@ -21,6 +23,7 @@ import {
 } from '../constants/options.js';
 import PropertyCard from '../components/PropertyCard.jsx';
 import PropertyMap from '../components/PropertyMap.jsx';
+import CompareModal from '../components/CompareModal.jsx';
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -54,6 +57,10 @@ export default function DiscoverPage() {
   const [radiusKm, setRadiusKm] = useState(5);
   const [pinDropMode, setPinDropMode] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+  const [compareItems, setCompareItems] = useState([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   // Debounce text search
   useEffect(() => {
@@ -154,6 +161,44 @@ export default function DiscoverPage() {
     setLandmarkQuery('');
     setLandmarkResults([]);
     setPinDropMode(false);
+    setGpsError('');
+  };
+
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      setGpsError('GPS location is not supported by your browser.');
+      return;
+    }
+    setGpsError('');
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLandmarkPin({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          name: 'Near Me (GPS)',
+        });
+        setLandmarkQuery('Near Me (GPS)');
+        setPinDropMode(false);
+        setLocatingGps(false);
+      },
+      () => {
+        setGpsError('Location permission denied. Please allow GPS access or search by landmark.');
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleToggleCompare = (prop) => {
+    setCompareItems((prev) => {
+      const exists = prev.some((item) => item._id === prop._id);
+      if (exists) return prev.filter((item) => item._id !== prop._id);
+      if (prev.length >= 3) {
+        return [...prev.slice(1), prop];
+      }
+      return [...prev, prop];
+    });
   };
 
   const savedIds = new Set(
@@ -386,32 +431,50 @@ export default function DiscoverPage() {
           </div>
         </div>
 
-        {/* Dynamic Landmark Chips from Database */}
-        {dbHubs.length > 0 && (
-          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-            <span className="shrink-0 text-[11px] font-semibold text-slate-400">
+        {/* Quick GPS Near Me + Dynamic Landmark Chips */}
+        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <button
+            type="button"
+            onClick={handleUseMyLocation}
+            disabled={locatingGps}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+              landmarkPin?.name === 'Near Me (GPS)'
+                ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+            }`}
+          >
+            <LocateFixed className="h-3 w-3" />
+            <span>{locatingGps ? 'Locating...' : 'Near Me (GPS)'}</span>
+          </button>
+
+          {dbHubs.length > 0 && (
+            <span className="shrink-0 pl-1 text-[11px] font-semibold text-slate-400">
               Popular Hubs:
             </span>
-            {dbHubs.map((hub) => (
-              <button
-                key={`${hub.name}-${hub.city}`}
-                type="button"
-                onClick={() => {
-                  setLandmarkPin(hub);
-                  setLandmarkQuery(hub.name);
-                  setPinDropMode(false);
-                }}
-                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                  landmarkPin?.name === hub.name
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {hub.name}
-                {hub.city ? ` · ${hub.city}` : ''}
-              </button>
-            ))}
-          </div>
+          )}
+          {dbHubs.map((hub) => (
+            <button
+              key={`${hub.name}-${hub.city}`}
+              type="button"
+              onClick={() => {
+                setLandmarkPin(hub);
+                setLandmarkQuery(hub.name);
+                setPinDropMode(false);
+              }}
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                landmarkPin?.name === hub.name
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {hub.name}
+              {hub.city ? ` · ${hub.city}` : ''}
+            </button>
+          ))}
+        </div>
+
+        {gpsError && (
+          <p className="mt-2 text-xs font-medium text-rose-600">{gpsError}</p>
         )}
 
         {landmarkResults.length > 1 && (
@@ -607,6 +670,8 @@ export default function DiscoverPage() {
                   layout={showMap ? 'row' : 'grid'}
                   isSelected={highlightedId === prop._id}
                   isSaved={savedIds.has(prop._id)}
+                  isCompared={compareItems.some((item) => item._id === prop._id)}
+                  onToggleCompare={handleToggleCompare}
                   onHover={setHighlightedId}
                   onToggleWishlist={handleWishlist}
                 />
@@ -635,6 +700,56 @@ export default function DiscoverPage() {
           </div>
         )}
       </div>
+
+      {/* Floating Compare Tray */}
+      {compareItems.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-900 px-4 py-3 text-white shadow-2xl">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
+              <ArrowLeftRight className="h-4 w-4 text-indigo-400" />
+              <span>Compare Stays ({compareItems.length}/3)</span>
+            </p>
+            <p className="truncate text-[11px] text-slate-300">
+              {compareItems.map((p) => p.title).join(' • ')}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCompareItems([])}
+              className="rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={compareItems.length < 2}
+              onClick={() => setShowCompareModal(true)}
+              className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {compareItems.length < 2 ? 'Select 1 more' : 'Compare Now'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showCompareModal && (
+        <CompareModal
+          items={compareItems}
+          onRemove={(id) =>
+            setCompareItems((prev) => {
+              const next = prev.filter((item) => item._id !== id);
+              if (next.length < 2) setShowCompareModal(false);
+              return next;
+            })
+          }
+          onClear={() => {
+            setCompareItems([]);
+            setShowCompareModal(false);
+          }}
+          onClose={() => setShowCompareModal(false)}
+        />
+      )}
     </div>
   );
 }

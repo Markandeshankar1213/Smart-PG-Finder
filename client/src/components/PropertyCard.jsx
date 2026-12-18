@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
+  ArrowLeftRight,
   BadgeCheck,
   BedDouble,
   Heart,
@@ -13,6 +14,8 @@ export default function PropertyCard({
   property,
   isSelected,
   isSaved,
+  isCompared,
+  onToggleCompare,
   onToggleWishlist,
   onHover,
   layout = 'grid',
@@ -86,23 +89,44 @@ export default function PropertyCard({
                 )}
             </div>
 
-            {onToggleWishlist && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onToggleWishlist(property._id);
-                }}
-                aria-label="Save property"
-                className="rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-500"
-              >
-                <Heart
-                  className={`h-4 w-4 ${
-                    isSaved ? 'fill-rose-500 text-rose-500' : ''
+            <div className="flex shrink-0 items-center gap-1">
+              {onToggleCompare && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onToggleCompare(property);
+                  }}
+                  title={isCompared ? 'Remove from comparison' : 'Compare stay'}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold transition ${
+                    isCompared
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-600'
                   }`}
-                />
-              </button>
-            )}
+                >
+                  <ArrowLeftRight className="h-3 w-3" />
+                  <span>{isCompared ? 'Added' : 'Compare'}</span>
+                </button>
+              )}
+
+              {onToggleWishlist && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onToggleWishlist(property._id);
+                  }}
+                  aria-label="Save property"
+                  className="rounded-full p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-500"
+                >
+                  <Heart
+                    className={`h-4 w-4 ${
+                      isSaved ? 'fill-rose-500 text-rose-500' : ''
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
           </div>
 
           <Link

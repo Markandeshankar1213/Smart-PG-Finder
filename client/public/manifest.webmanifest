@@ -1,0 +1,17 @@
+{
+  "name": "SmartPG — PG, Shared Flat & Roommate Finder",
+  "short_name": "SmartPG",
+  "description": "Verified PGs, shared flats, roommate matching, visit booking, and encrypted chat.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
