@@ -30,6 +30,39 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
+    googleId: {
+      type: String,
+      default: '',
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailOtpHash: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    emailOtpExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    resetOtpHash: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    resetOtpExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     role: {
       type: String,
       enum: ['tenant', 'owner', 'admin'],

@@ -2,26 +2,45 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore.js';
+import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
+  const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const redirectByRole = (user) => {
+    if (user.role === 'admin') navigate('/admin');
+    else if (user.role === 'owner') navigate('/owner');
+    else navigate('/discover');
+  };
+
   const submitLogin = async (targetEmail, targetPassword) => {
     try {
       setError('');
       setLoading(true);
       const user = await login(targetEmail, targetPassword);
-      if (user.role === 'admin') navigate('/admin');
-      else if (user.role === 'owner') navigate('/owner');
-      else navigate('/discover');
+      redirectByRole(user);
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential) => {
+    try {
+      setError('');
+      setLoading(true);
+      const user = await loginWithGoogle(credential);
+      redirectByRole(user);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Google Sign-In failed');
     } finally {
       setLoading(false);
     }
@@ -63,7 +82,15 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Password</label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-700">Password</label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               required
@@ -88,6 +115,11 @@ export default function LoginPage() {
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        <GoogleAuthButton
+          onCredential={handleGoogleCredential}
+          onError={setError}
+        />
 
         <p className="mt-5 text-center text-xs text-slate-500">
           New to SmartPG?{' '}

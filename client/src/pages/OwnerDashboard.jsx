@@ -20,6 +20,7 @@ import {
 import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
+import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
 
 const VISIT_SLOTS = [
   '09:00 - 09:30',
@@ -171,6 +172,8 @@ export default function OwnerDashboard() {
           {profileMsg}
         </div>
       )}
+
+      <EmailVerificationBanner />
 
       {editingProfile && (
         <form

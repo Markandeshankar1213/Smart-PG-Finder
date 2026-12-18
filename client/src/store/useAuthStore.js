@@ -36,6 +36,14 @@ export const useAuthStore = create((set, get) => ({
     return get().user || data.user;
   },
 
+  loginWithGoogle: async (credential, role = 'tenant') => {
+    const { data } = await api.post('/auth/google', { credential, role });
+    if (data.token) localStorage.setItem('smartpg_token', data.token);
+    set({ user: data.user, error: null });
+    await get().fetchMe();
+    return get().user || data.user;
+  },
+
   register: async (payload) => {
     const { data } = await api.post('/auth/register', payload);
     if (data.token) localStorage.setItem('smartpg_token', data.token);
@@ -50,6 +58,21 @@ export const useAuthStore = create((set, get) => ({
     }
     set({ user: userObj, error: null });
     return userObj;
+  },
+
+  sendVerificationOtp: async () => {
+    const { data } = await api.post('/auth/send-verification-otp');
+    return data;
+  },
+
+  verifyEmail: async (otp) => {
+    const { data } = await api.post('/auth/verify-email', { otp });
+    if (data.user) {
+      set((state) => ({
+        user: state.user ? { ...state.user, ...data.user } : data.user,
+      }));
+    }
+    return data;
   },
 
   logout: async () => {

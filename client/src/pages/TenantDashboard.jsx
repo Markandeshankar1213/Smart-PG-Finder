@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
+import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
 import {
   CITIES,
   GENDER_CATEGORIES,
@@ -137,6 +138,7 @@ export default function TenantDashboard() {
       </div>
 
       {/* Visits Tab */}
+      <EmailVerificationBanner />
       {tab === 'visits' && (
         <div className="space-y-3">
           {loadingBookings ? (

@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore.js';
+import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const register = useAuthStore((s) => s.register);
+  const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
 
   const initialRole = searchParams.get('role') === 'owner' ? 'owner' : 'tenant';
 
@@ -35,6 +37,19 @@ export default function RegisterPage() {
       navigate(user.role === 'owner' ? '/owner' : '/discover');
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential) => {
+    try {
+      setError('');
+      setLoading(true);
+      const user = await loginWithGoogle(credential, form.role);
+      navigate(user.role === 'owner' ? '/owner' : '/discover');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Google Sign-Up failed');
     } finally {
       setLoading(false);
     }
@@ -142,6 +157,12 @@ export default function RegisterPage() {
             {loading ? 'Creating account...' : 'Create Account'}
           </button>
         </form>
+
+        <GoogleAuthButton
+          onCredential={handleGoogleCredential}
+          onError={setError}
+          text="signup_with"
+        />
 
         <p className="mt-5 text-center text-xs text-slate-500">
           Already have an account?{' '}

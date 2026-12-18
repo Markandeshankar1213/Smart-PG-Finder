@@ -8,6 +8,7 @@ import DiscoverPage from './pages/DiscoverPage.jsx';
 import PropertyDetailPage from './pages/PropertyDetailPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
 import TenantDashboard from './pages/TenantDashboard.jsx';
 import OwnerDashboard from './pages/OwnerDashboard.jsx';
 import OwnerAddPropertyPage from './pages/OwnerAddPropertyPage.jsx';
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             <Route
               path="/tenant"

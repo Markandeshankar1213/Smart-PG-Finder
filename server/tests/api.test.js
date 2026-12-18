@@ -8,6 +8,7 @@ import { Property } from '../src/models/Property.js';
 import { VisitBooking } from '../src/models/VisitBooking.js';
 import { Review } from '../src/models/Review.js';
 import { User } from '../src/models/User.js';
+import { getLastTestEmail } from '../src/services/emailService.js';
 
 let app;
 
@@ -420,4 +421,108 @@ test('E2EE chat exchanges ciphertext only and never exposes personal phone numbe
     Buffer.from(fetchedMsg.ciphertext, 'base64')
   );
   assert.equal(new TextDecoder().decode(decryptedBuf), secretMessage);
+});
+
+test('Email verification OTP and forgot/reset password OTP flows work end-to-end', async () => {
+  const email = 'otp-flow-user@smartpg.in';
+  const regRes = await request(app)
+    .post('/api/auth/register')
+    .send({
+      name: 'OTP Flow User',
+      email,
+      password: 'Password123',
+      role: 'tenant',
+    });
+  assert.equal(regRes.status, 201);
+  assert.equal(regRes.body.user.isEmailVerified, false);
+  const token = regRes.body.token;
+
+  // Resend verification OTP and verify email
+  const resendRes = await request(app)
+    .post('/api/auth/send-verification-otp')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(resendRes.status, 200);
+
+  const verifyEmailMsg = getLastTestEmail();
+  const verifyOtpMatch = verifyEmailMsg?.text?.match(/\b(\d{6})\b/);
+  assert.ok(verifyOtpMatch, 'Verification OTP should be present in email');
+
+  const badVerify = await request(app)
+    .post('/api/auth/verify-email')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ otp: '000000' });
+  assert.equal(badVerify.status, 400);
+
+  const goodVerify = await request(app)
+    .post('/api/auth/verify-email')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ otp: verifyOtpMatch[1] });
+  assert.equal(goodVerify.status, 200);
+  assert.equal(goodVerify.body.user.isEmailVerified, true);
+
+  // Forgot password -> Reset password
+  const forgotRes = await request(app)
+    .post('/api/auth/forgot-password')
+    .send({ email });
+  assert.equal(forgotRes.status, 200);
+
+  const resetEmailMsg = getLastTestEmail();
+  const resetOtpMatch = resetEmailMsg?.text?.match(/\b(\d{6})\b/);
+  assert.ok(resetOtpMatch, 'Reset OTP should be present in email');
+
+  const badReset = await request(app)
+    .post('/api/auth/reset-password')
+    .send({ email, otp: '999999', newPassword: 'NewPassword456' });
+  assert.equal(badReset.status, 400);
+
+  const goodReset = await request(app)
+    .post('/api/auth/reset-password')
+    .send({ email, otp: resetOtpMatch[1], newPassword: 'NewPassword456' });
+  assert.equal(goodReset.status, 200);
+
+  // Old password fails, new password succeeds
+  const oldLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email, password: 'Password123' });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await request(app)
+    .post('/api/auth/login')
+    .send({ email, password: 'NewPassword456' });
+  assert.equal(newLogin.status, 200);
+});
+
+test('Google Sign-In verifies ID token and creates or signs in user', async () => {
+  delete process.env.GOOGLE_CLIENT_ID;
+  const unconfiguredRes = await request(app)
+    .post('/api/auth/google')
+    .send({ credential: 'fake-token' });
+  assert.equal(unconfiguredRes.status, 501);
+
+  const originalFetch = globalThis.fetch;
+  process.env.GOOGLE_CLIENT_ID = 'test-google-client-id';
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      aud: 'test-google-client-id',
+      sub: 'google-sub-12345',
+      email: 'google-tenant@smartpg.in',
+      email_verified: 'true',
+      name: 'Google Tenant',
+    }),
+  });
+
+  try {
+    const googleRes = await request(app)
+      .post('/api/auth/google')
+      .send({ credential: 'valid-mock-id-token', role: 'tenant' });
+    assert.equal(googleRes.status, 200);
+    assert.equal(googleRes.body.user.email, 'google-tenant@smartpg.in');
+    assert.equal(googleRes.body.user.isEmailVerified, true);
+    assert.equal(googleRes.body.user.authProvider, 'google');
+    assert.ok(googleRes.body.token);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.GOOGLE_CLIENT_ID;
+  }
 });

@@ -3,6 +3,11 @@ import { Resend } from 'resend';
 
 let transporter = null;
 let resendClient = null;
+let lastTestEmail = null;
+
+export function getLastTestEmail() {
+  return lastTestEmail;
+}
 
 function getResend() {
   if (!resendClient && process.env.RESEND_API_KEY) {
@@ -32,6 +37,10 @@ function getSmtpTransporter() {
  */
 export async function sendNotificationEmail({ to, subject, html, text }) {
   const from = process.env.EMAIL_FROM || 'Smart PG <noreply@smartpg.local>';
+
+  if (process.env.NODE_ENV === 'test') {
+    lastTestEmail = { to, subject, html, text };
+  }
 
   try {
     const resend = getResend();
@@ -80,5 +89,23 @@ export async function sendBookingStatusEmail({ booking, property, tenant }) {
     subject: `Visit ${statusLabel} — ${property.title}`,
     text: `Hi ${tenant.name}, your visit for ${property.title} on ${booking.visitDate} (${booking.timeSlot}) is now ${booking.status}.${booking.ownerMessage ? ` Note: ${booking.ownerMessage}` : ''}`,
     html: `<p>Hi <strong>${tenant.name}</strong>,</p><p>Your scheduled visit for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> (${booking.timeSlot}) is now <strong>${statusLabel}</strong>.</p>${booking.ownerMessage ? `<p>Owner note: ${booking.ownerMessage}</p>` : ''}`,
+  });
+}
+
+export async function sendPasswordResetOtpEmail({ to, name, otp }) {
+  return sendNotificationEmail({
+    to,
+    subject: 'SmartPG Password Reset Code',
+    text: `Hi ${name || 'there'}, your SmartPG password reset code is ${otp}. It expires in 15 minutes. If you did not request this, you can safely ignore this email.`,
+    html: `<p>Hi <strong>${name || 'there'}</strong>,</p><p>Use the 6-digit code below to reset your SmartPG password:</p><p style="font-size:24px;font-weight:700;letter-spacing:4px;color:#4f46e5;">${otp}</p><p>This code expires in 15 minutes. If you did not request a password reset, please ignore this email.</p>`,
+  });
+}
+
+export async function sendVerificationOtpEmail({ to, name, otp }) {
+  return sendNotificationEmail({
+    to,
+    subject: 'Verify Your SmartPG Email Address',
+    text: `Hi ${name || 'there'}, your SmartPG email verification code is ${otp}. It expires in 15 minutes.`,
+    html: `<p>Hi <strong>${name || 'there'}</strong>,</p><p>Welcome to SmartPG! Enter this 6-digit code to verify your email address:</p><p style="font-size:24px;font-weight:700;letter-spacing:4px;color:#4f46e5;">${otp}</p><p>This code expires in 15 minutes.</p>`,
   });
 }

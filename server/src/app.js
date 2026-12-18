@@ -53,7 +53,22 @@ export function createApp() {
   app.use('/uploads', express.static(UPLOADS_DIR));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'smart-pg-api' });
+    res.json({
+      status: 'ok',
+      service: 'smart-pg-api',
+      features: {
+        email: Boolean(
+          process.env.RESEND_API_KEY ||
+            (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+        ),
+        cloudinary: Boolean(
+          process.env.CLOUDINARY_CLOUD_NAME &&
+            process.env.CLOUDINARY_API_KEY &&
+            process.env.CLOUDINARY_API_SECRET
+        ),
+        googleAuth: Boolean(process.env.GOOGLE_CLIENT_ID),
+      },
+    });
   });
 
   app.use('/api/auth', authRoutes);
