@@ -24,7 +24,7 @@ export default function HomePage() {
     <div className="bg-white">
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-slate-100 bg-gradient-to-br from-white via-indigo-50/35 to-emerald-50/40">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:py-12">
           {/* Left Copy */}
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-100">
@@ -91,7 +91,7 @@ export default function HomePage() {
       </section>
 
       {/* Platform Highlights */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
