@@ -173,6 +173,16 @@ test('Partial unique compound index prevents slot clashes and allows post-visit 
     .send({ propertyId: targetProp._id, visitDate, timeSlot, notes: 'Clash' });
   assert.equal(clashBook.status, 409);
 
+  // Owner confirms visit -> email includes Google Calendar invite link
+  const confirmRes = await request(app)
+    .patch(`/api/visits/${bookingId}`)
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({ status: 'confirmed', ownerMessage: 'See you at 10 AM' });
+  assert.equal(confirmRes.status, 200);
+  assert.equal(confirmRes.body.booking.status, 'confirmed');
+  const confirmedMail = getLastTestEmail();
+  assert.ok(confirmedMail?.html?.includes('https://calendar.google.com/calendar/render'));
+
   // Owner marks visit completed
   const completeRes = await request(app)
     .patch(`/api/visits/${bookingId}`)

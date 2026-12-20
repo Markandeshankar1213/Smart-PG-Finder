@@ -21,6 +21,7 @@ import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
 import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
+import VisitCalendarButtons from '../components/VisitCalendarButtons.jsx';
 
 const VISIT_SLOTS = [
   '09:00 - 09:30',
@@ -409,6 +410,7 @@ export default function OwnerDashboard() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <VisitCalendarButtons booking={b} viewerRole="owner" />
                     <button
                       type="button"
                       onClick={async () => {

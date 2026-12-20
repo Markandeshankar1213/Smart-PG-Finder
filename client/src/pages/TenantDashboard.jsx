@@ -13,6 +13,7 @@ import {
 import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
+import VisitCalendarButtons from '../components/VisitCalendarButtons.jsx';
 import {
   CITIES,
   GENDER_CATEGORIES,
@@ -208,6 +209,7 @@ export default function TenantDashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <VisitCalendarButtons booking={b} viewerRole="tenant" />
                   <button
                     type="button"
                     onClick={async () => {

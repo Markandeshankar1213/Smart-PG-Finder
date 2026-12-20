@@ -121,13 +121,45 @@ export async function sendBookingCreatedEmails({ booking, property, tenant, owne
   ]);
 }
 
+function buildVisitGoogleCalendarUrl({ booking, property }) {
+  const datePart = String(booking?.visitDate || '').replace(/-/g, '');
+  const [startRaw = '09:00', endRaw = '09:30'] = String(booking?.timeSlot || '')
+    .split('-')
+    .map((s) => s.trim());
+  const toCompact = (hhmm) => {
+    const [h = '09', m = '00'] = hhmm.split(':');
+    return `${h.padStart(2, '0')}${m.padStart(2, '0')}00`;
+  };
+  const location = [property.address, property.locality, property.city]
+    .filter(Boolean)
+    .join(', ');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `SmartPG Visit: ${property.title}`,
+    dates: `${datePart}T${toCompact(startRaw)}/${datePart}T${toCompact(endRaw)}`,
+    ctz: 'Asia/Kolkata',
+    details: `Property visit for ${property.title}.${booking.ownerMessage ? `\nOwner note: ${booking.ownerMessage}` : ''}`,
+    location,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 export async function sendBookingStatusEmail({ booking, property, tenant }) {
   const statusLabel = booking.status.toUpperCase();
+  const calendarUrl =
+    booking.status === 'confirmed'
+      ? buildVisitGoogleCalendarUrl({ booking, property })
+      : '';
+  const calendarText = calendarUrl ? `\nAdd to Google Calendar: ${calendarUrl}` : '';
+  const calendarHtml = calendarUrl
+    ? `<p style="margin-top:16px;"><a href="${calendarUrl}" style="display:inline-block;padding:10px 16px;background:#059669;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">Add to Google Calendar</a></p>`
+    : '';
+
   await sendNotificationEmail({
     to: tenant.email,
     subject: `Visit ${statusLabel} — ${property.title}`,
-    text: `Hi ${tenant.name}, your visit for ${property.title} on ${booking.visitDate} (${booking.timeSlot}) is now ${booking.status}.${booking.ownerMessage ? ` Note: ${booking.ownerMessage}` : ''}`,
-    html: `<p>Hi <strong>${tenant.name}</strong>,</p><p>Your scheduled visit for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> (${booking.timeSlot}) is now <strong>${statusLabel}</strong>.</p>${booking.ownerMessage ? `<p>Owner note: ${booking.ownerMessage}</p>` : ''}`,
+    text: `Hi ${tenant.name}, your visit for ${property.title} on ${booking.visitDate} (${booking.timeSlot}) is now ${booking.status}.${booking.ownerMessage ? ` Note: ${booking.ownerMessage}` : ''}${calendarText}`,
+    html: `<p>Hi <strong>${tenant.name}</strong>,</p><p>Your scheduled visit for <strong>${property.title}</strong> on <strong>${booking.visitDate}</strong> (${booking.timeSlot}) is now <strong>${statusLabel}</strong>.</p>${booking.ownerMessage ? `<p>Owner note: ${booking.ownerMessage}</p>` : ''}${calendarHtml}`,
   });
 }
 
