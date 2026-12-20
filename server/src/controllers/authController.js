@@ -215,11 +215,16 @@ export async function sendVerificationOtp(req, res, next) {
     user.emailOtpExpiresAt = new Date(Date.now() + OTP_TTL_MS);
     await user.save();
 
-    await sendVerificationOtpEmail({
+    const mailResult = await sendVerificationOtpEmail({
       to: user.email,
       name: user.name,
       otp,
     });
+    if (!mailResult?.delivered) {
+      return res.status(503).json({
+        message: 'Unable to send verification email right now. Please check email configuration.',
+      });
+    }
 
     res.json({ message: 'Verification code sent to your email.' });
   } catch (err) {
@@ -280,11 +285,16 @@ export async function forgotPassword(req, res, next) {
       user.resetOtpExpiresAt = new Date(Date.now() + OTP_TTL_MS);
       await user.save();
 
-      await sendPasswordResetOtpEmail({
+      const mailResult = await sendPasswordResetOtpEmail({
         to: user.email,
         name: user.name,
         otp,
       });
+      if (!mailResult?.delivered) {
+        return res.status(503).json({
+          message: 'Unable to send reset email right now. Please try again shortly.',
+        });
+      }
     }
 
     res.json({

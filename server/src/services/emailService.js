@@ -22,6 +22,9 @@ function getSmtpTransporter() {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT || 587),
       secure: Number(process.env.SMTP_PORT) === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 10000,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
@@ -31,21 +34,57 @@ function getSmtpTransporter() {
   return transporter;
 }
 
+function parseSender(fromHeader) {
+  const match = String(fromHeader || '').match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (match) {
+    return { name: match[1] || 'Smart PG', email: match[2].trim() };
+  }
+  return { name: 'Smart PG', email: String(fromHeader || '').trim() };
+}
+
 /**
- * Dispatches notification emails asynchronously via Resend or Nodemailer SMTP.
- * Falls back to structured server logging in development when keys are absent.
+ * Dispatches notification emails asynchronously via Brevo HTTP API, Resend HTTP API,
+ * or Nodemailer SMTP. Falls back to structured server logging in dev/test when keys are absent.
  */
 export async function sendNotificationEmail({ to, subject, html, text }) {
-  const from = process.env.EMAIL_FROM || 'Smart PG <noreply@smartpg.local>';
+  const defaultEmail = process.env.SMTP_USER || 'noreply@smartpg.local';
+  const from = process.env.EMAIL_FROM || `Smart PG <${defaultEmail}>`;
 
   if (process.env.NODE_ENV === 'test') {
     lastTestEmail = { to, subject, html, text };
   }
 
   try {
+    if (process.env.BREVO_API_KEY) {
+      const sender = parseSender(from);
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'api-key': process.env.BREVO_API_KEY,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`Brevo API error (${res.status}): ${errBody}`);
+      }
+      return { provider: 'brevo', delivered: true };
+    }
+
     const resend = getResend();
     if (resend) {
-      await resend.emails.send({ from, to, subject, html, text });
+      const { error } = await resend.emails.send({ from, to, subject, html, text });
+      if (error) {
+        throw new Error(error.message || 'Resend delivery failed');
+      }
       return { provider: 'resend', delivered: true };
     }
 

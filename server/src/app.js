@@ -58,7 +58,8 @@ export function createApp() {
       service: 'smart-pg-api',
       features: {
         email: Boolean(
-          process.env.RESEND_API_KEY ||
+          process.env.BREVO_API_KEY ||
+            process.env.RESEND_API_KEY ||
             (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
         ),
         cloudinary: Boolean(

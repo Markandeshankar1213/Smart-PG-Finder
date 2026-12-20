@@ -526,3 +526,34 @@ test('Google Sign-In verifies ID token and creates or signs in user', async () =
     delete process.env.GOOGLE_CLIENT_ID;
   }
 });
+
+test('Forgot password sends OTP via Brevo HTTPS API when BREVO_API_KEY is configured', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = '';
+  let capturedBody = null;
+  process.env.BREVO_API_KEY = 'test-brevo-key';
+  process.env.EMAIL_FROM = 'Smart PG <sender@smartpg.in>';
+  globalThis.fetch = async (url, options) => {
+    capturedUrl = url;
+    capturedBody = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({ messageId: '<test-msg-id>' }),
+    };
+  };
+
+  try {
+    const res = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'tenant@smartpg.in' });
+    assert.equal(res.status, 200);
+    assert.equal(capturedUrl, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(capturedBody.sender.email, 'sender@smartpg.in');
+    assert.equal(capturedBody.to[0].email, 'tenant@smartpg.in');
+    assert.match(capturedBody.textContent, /\b\d{6}\b/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_FROM;
+  }
+});
