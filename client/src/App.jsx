@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore.js';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
+import UpdatePrompt from './components/UpdatePrompt.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
@@ -104,6 +105,7 @@ export default function App() {
           </Suspense>
         </main>
         <Footer />
+        <UpdatePrompt />
       </div>
     </BrowserRouter>
   );

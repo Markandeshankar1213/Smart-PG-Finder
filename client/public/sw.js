@@ -1,7 +1,7 @@
-const CACHE_NAME = 'smartpg-shell-v1';
+const CACHE_NAME = 'smartpg-shell-v2';
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+self.addEventListener('install', () => {
+  // Wait for user confirmation via UpdatePrompt ("SKIP_WAITING") before taking over active tabs
 });
 
 self.addEventListener('activate', (event) => {
@@ -15,13 +15,23 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first strategy for static shell fallback; never cache /api or socket requests
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// Network-first strategy for static shell fallback; never cache /api, sockets, or version.json
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api')) {
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api') ||
+    url.pathname === '/version.json'
+  ) {
     return;
   }
 

@@ -1,8 +1,28 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const BUILD_ID = String(Date.now());
+
+function emitVersionPlugin() {
+  return {
+    name: 'smartpg-emit-version',
+    writeBundle(options) {
+      const outDir = options.dir || 'dist';
+      fs.writeFileSync(
+        path.join(outDir, 'version.json'),
+        JSON.stringify({ buildId: BUILD_ID, builtAt: new Date().toISOString() })
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emitVersionPlugin()],
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
   build: {
     rollupOptions: {
       output: {
