@@ -3,6 +3,7 @@ import { User } from '../models/User.js';
 import { VisitBooking } from '../models/VisitBooking.js';
 import { Review } from '../models/Review.js';
 import { storeUploadedImages } from '../services/uploadService.js';
+import { fetchNearbyEssentials } from '../services/nearbyService.js';
 
 function parseArrayField(val) {
   if (!val) return [];
@@ -493,6 +494,26 @@ export async function deleteProperty(req, res, next) {
       property.deleteOne(),
     ]);
     res.json({ message: 'Property removed.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getNearbyEssentials(req, res, next) {
+  try {
+    const property = await Property.findById(req.params.id).select('location isVerified');
+    if (!property || !property.location?.coordinates?.length) {
+      return res.status(404).json({ message: 'Property not found.' });
+    }
+
+    const [lng, lat] = property.location.coordinates;
+    const result = await fetchNearbyEssentials({
+      propertyId: property._id.toString(),
+      lat,
+      lng,
+    });
+
+    res.json(result);
   } catch (err) {
     next(err);
   }

@@ -19,18 +19,10 @@ import {
   Star,
   User,
 } from 'lucide-react';
-import L from 'leaflet';
-import { MapContainer, Marker, TileLayer } from 'react-leaflet';
 import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
-
-const propPin = L.divIcon({
-  className: 'custom-price-marker',
-  html: `<div style="width:20px;height:20px;border-radius:9999px;background:#4f46e5;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,0.35);"></div>`,
-  iconSize: [20, 20],
-  iconAnchor: [10, 10],
-});
+import NearbyEssentials from '../components/NearbyEssentials.jsx';
 
 export default function PropertyDetailPage() {
   const { id } = useParams();
@@ -451,21 +443,13 @@ export default function PropertyDetailPage() {
             )}
           </div>
 
-          {/* Location Map */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="mb-3 font-display text-base font-bold text-slate-900">
-              Exact Geospatial Location
-            </h2>
-            <div className="h-64 overflow-hidden rounded-xl border border-slate-200">
-              <MapContainer center={[lat, lng]} zoom={15} className="h-full w-full">
-                <TileLayer
-                  attribution="&copy; OpenStreetMap"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-                <Marker position={[lat, lng]} icon={propPin} />
-              </MapContainer>
-            </div>
-          </div>
+          {/* Location Map & Nearby Essentials */}
+          <NearbyEssentials
+            propertyId={property._id}
+            lat={lat}
+            lng={lng}
+            propertyTitle={property.title}
+          />
 
           {/* Post-Visit Verified Reviews */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">

@@ -3,6 +3,7 @@ import {
   getDiscoveryMeta,
   listProperties,
   getPropertyById,
+  getNearbyEssentials,
   createProperty,
   getMyProperties,
   updateProperty,
@@ -18,6 +19,7 @@ const router = Router();
 router.get('/meta', getDiscoveryMeta);
 router.get('/', optionalProtect, listProperties);
 router.get('/owner/mine', protect, authorize('owner', 'admin'), getMyProperties);
+router.get('/:id/nearby', getNearbyEssentials);
 router.get('/:id', optionalProtect, getPropertyById);
 
 router.post(

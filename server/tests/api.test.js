@@ -9,6 +9,7 @@ import { VisitBooking } from '../src/models/VisitBooking.js';
 import { Review } from '../src/models/Review.js';
 import { User } from '../src/models/User.js';
 import { getLastTestEmail } from '../src/services/emailService.js';
+import { clearNearbyCache } from '../src/services/nearbyService.js';
 
 let app;
 
@@ -565,5 +566,73 @@ test('Forgot password sends OTP via Brevo HTTPS API when BREVO_API_KEY is config
     globalThis.fetch = originalFetch;
     delete process.env.BREVO_API_KEY;
     delete process.env.EMAIL_FROM;
+  }
+});
+
+test('GET /api/properties/:id/nearby returns categorized essentials with Haversine distance and caches results', async () => {
+  clearNearbyCache();
+  const propsRes = await request(app).get('/api/properties?city=Bengaluru');
+  const targetProp = propsRes.body.properties[0];
+  assert.ok(targetProp?._id);
+  const [lng, lat] = targetProp.location.coordinates;
+
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => {
+    fetchCount += 1;
+    return {
+      ok: true,
+      json: async () => ({
+        elements: [
+          {
+            type: 'node',
+            id: 101,
+            lat: lat + 0.002,
+            lon: lng + 0.002,
+            tags: { name: 'Koramangala Metro', railway: 'station', station: 'subway' },
+          },
+          {
+            type: 'node',
+            id: 102,
+            lat: lat + 0.003,
+            lon: lng,
+            tags: { name: 'Christ University', amenity: 'university' },
+          },
+          {
+            type: 'node',
+            id: 103,
+            lat,
+            lon: lng + 0.004,
+            tags: { name: 'St. John Hospital', amenity: 'hospital' },
+          },
+          {
+            type: 'node',
+            id: 104,
+            lat: lat - 0.001,
+            lon: lng,
+            tags: { name: 'HDFC ATM', amenity: 'atm' },
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const firstRes = await request(app).get(`/api/properties/${targetProp._id}/nearby`);
+    assert.equal(firstRes.status, 200);
+    assert.equal(firstRes.body.source, 'openstreetmap');
+    assert.equal(firstRes.body.cached, false);
+    assert.equal(firstRes.body.places.length, 4);
+    assert.ok(firstRes.body.places[0].distanceMeters > 0);
+    assert.ok(firstRes.body.places[0].distanceText);
+
+    // Second call should hit the in-memory cache
+    const secondRes = await request(app).get(`/api/properties/${targetProp._id}/nearby`);
+    assert.equal(secondRes.status, 200);
+    assert.equal(secondRes.body.cached, true);
+    assert.equal(fetchCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearNearbyCache();
   }
 });
