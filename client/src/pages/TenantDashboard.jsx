@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Bell,
+  BellRing,
   Calendar,
   CheckCircle2,
   Clock,
@@ -8,6 +10,7 @@ import {
   Lock,
   MessageSquare,
   Sparkles,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -36,6 +39,9 @@ export default function TenantDashboard() {
   const [tab, setTab] = useState('visits');
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
+  const [alerts, setAlerts] = useState([]);
+  const [loadingAlerts, setLoadingAlerts] = useState(true);
+  const [removingAlertId, setRemovingAlertId] = useState(null);
 
   const [prefs, setPrefs] = useState({
     lifestyleTags: user?.preferences?.lifestyleTags || [],
@@ -59,6 +65,30 @@ export default function TenantDashboard() {
   useEffect(() => {
     loadBookings();
   }, [loadBookings]);
+
+  const loadAlerts = useCallback(async () => {
+    try {
+      setLoadingAlerts(true);
+      const { data } = await api.get('/alerts');
+      setAlerts(data.alerts || []);
+    } finally {
+      setLoadingAlerts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
+
+  const handleRemoveAlert = async (alertId) => {
+    try {
+      setRemovingAlertId(alertId);
+      await api.delete(`/alerts/${alertId}`);
+      setAlerts((prev) => prev.filter((a) => a._id !== alertId));
+    } finally {
+      setRemovingAlertId(null);
+    }
+  };
 
   useEffect(() => {
     if (user?.preferences) {
@@ -120,6 +150,7 @@ export default function TenantDashboard() {
           {[
             { id: 'visits', label: `Visit Bookings (${bookings.length})` },
             { id: 'wishlist', label: `Saved (${savedProperties.length})` },
+            { id: 'alerts', label: `Bed Alerts (${alerts.length})` },
             { id: 'preferences', label: 'Roommate Profile' },
           ].map((item) => (
             <button
@@ -412,6 +443,84 @@ export default function TenantDashboard() {
             {savingPrefs ? 'Saving...' : 'Save Preferences'}
           </button>
         </form>
+      )}
+
+      {tab === 'alerts' && (
+        <div className="space-y-3">
+          {loadingAlerts ? (
+            <div className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          ) : alerts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <Bell className="mx-auto h-8 w-8 text-slate-300" />
+              <p className="mt-2 text-sm font-semibold text-slate-700">
+                No active bed alerts yet.
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Click "Notify Me When a Bed Opens" on any occupied PG, or "Get Bed Alerts" after filtering on Discover.
+              </p>
+              <Link
+                to="/discover"
+                className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Explore PGs &amp; Flats
+              </Link>
+            </div>
+          ) : (
+            alerts.map((alert) => (
+              <div
+                key={alert._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 rounded-xl bg-amber-50 p-2 text-amber-600">
+                    <BellRing className="h-4 w-4" />
+                  </div>
+                  <div>
+                    {alert.type === 'property' && alert.propertyId ? (
+                      <>
+                        <Link
+                          to={`/properties/${alert.propertyId._id}`}
+                          className="font-display text-sm font-bold text-slate-900 hover:text-indigo-600"
+                        >
+                          {alert.propertyId.title}
+                        </Link>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {alert.propertyId.locality}, {alert.propertyId.city} •{' '}
+                          {alert.propertyId.availableBeds} / {alert.propertyId.totalBeds} beds open
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-display text-sm font-bold text-slate-900">
+                          Search Filter Alert
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {[
+                            alert.filters?.city && `City: ${alert.filters.city}`,
+                            alert.filters?.type && `Type: ${alert.filters.type}`,
+                            alert.filters?.genderAllowed && `For: ${alert.filters.genderAllowed}`,
+                            alert.filters?.maxRent && `Max ₹${alert.filters.maxRent}/mo`,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ') || 'Any matching new bed'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAlert(alert._id)}
+                  disabled={removingAlertId === alert._id}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{removingAlertId === alert._id ? 'Removing...' : 'Remove'}</span>
+                </button>
+              </div>
+            ))
+          )}
+        </div>
       )}
     </div>
   );

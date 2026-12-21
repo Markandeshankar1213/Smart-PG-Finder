@@ -180,3 +180,22 @@ export async function sendVerificationOtpEmail({ to, name, otp }) {
     html: `<p>Hi <strong>${name || 'there'}</strong>,</p><p>Welcome to SmartPG! Enter this 6-digit code to verify your email address:</p><p style="font-size:24px;font-weight:700;letter-spacing:4px;color:#4f46e5;">${otp}</p><p>This code expires in 15 minutes.</p>`,
   });
 }
+
+export async function sendBedAvailableEmail({ to, name, property, reason = 'bed_opened' }) {
+  const clientBase = (
+    process.env.CLIENT_URL?.split(',')[0]?.trim() ||
+    'https://smart-pg-finder-client.vercel.app'
+  ).replace(/\/+$/, '');
+  const propUrl = `${clientBase}/properties/${property._id}`;
+  const headline =
+    reason === 'new_listing'
+      ? `New matching stay is now live: ${property.title}`
+      : `A bed just opened at ${property.title}!`;
+
+  return sendNotificationEmail({
+    to,
+    subject: `Bed Alert — ${property.title} (${property.availableBeds} available)`,
+    text: `Hi ${name || 'there'}, ${headline} Location: ${property.locality || ''}${property.locality ? ', ' : ''}${property.city}. Rent: INR ${property.rentMonthly}/mo. Book a visit before slots fill up: ${propUrl}`,
+    html: `<p>Hi <strong>${name || 'there'}</strong>,</p><p>${headline}</p><p><strong>Location:</strong> ${property.locality ? `${property.locality}, ` : ''}${property.city}<br/><strong>Rent:</strong> ₹${property.rentMonthly}/mo<br/><strong>Available Beds:</strong> ${property.availableBeds}</p><p style="margin-top:16px;"><a href="${propUrl}" style="display:inline-block;padding:10px 16px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">View & Book Visit</a></p>`,
+  });
+}

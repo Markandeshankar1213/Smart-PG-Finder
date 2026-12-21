@@ -11,6 +11,7 @@ import visitRoutes from './routes/visitRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
+import alertRoutes from './routes/alertRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -78,6 +79,7 @@ export function createApp() {
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/chat', chatRoutes);
+  app.use('/api/alerts', alertRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'API route not found' });

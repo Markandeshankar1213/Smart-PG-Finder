@@ -636,3 +636,130 @@ test('GET /api/properties/:id/nearby returns categorized essentials with Haversi
     clearNearbyCache();
   }
 });
+
+test('Bed availability alerts notify subscribers on 0 -> 1+ beds and on admin approval of matching search alert', async () => {
+  const { getLastTestEmail } = await import('../src/services/emailService.js');
+
+  const [ownerLogin, adminLogin, tenantLogin] = await Promise.all([
+    request(app).post('/api/auth/login').send({ email: 'owner@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'admin@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'tenant@smartpg.in', password: 'Demo@123' }),
+  ]);
+
+  const ownerToken = ownerLogin.body.token;
+  const adminToken = adminLogin.body.token;
+  const tenantToken = tenantLogin.body.token;
+
+  // Owner creates a full PG (0 beds open) and admin verifies it
+  const createFullRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({
+      title: 'Full House Test PG',
+      description: 'Currently full PG for testing bed alert triggers.',
+      city: 'Pune',
+      locality: 'Hinjewadi',
+      address: 'Phase 1 Road, Hinjewadi',
+      type: 'PG',
+      genderAllowed: 'Boys',
+      rentMonthly: 12500,
+      deposit: 15000,
+      totalBeds: 4,
+      availableBeds: 0,
+      latitude: 18.5913,
+      longitude: 73.7389,
+    });
+  assert.equal(createFullRes.status, 201);
+  const fullPropId = createFullRes.body.property._id;
+
+  const verifyFullRes = await request(app)
+    .patch(`/api/admin/properties/${fullPropId}/verify`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isVerified: true });
+  assert.equal(verifyFullRes.status, 200);
+
+  // Tenant subscribes to property bed alert
+  const toggleRes = await request(app)
+    .post(`/api/alerts/property/${fullPropId}`)
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(toggleRes.status, 201);
+  assert.equal(toggleRes.body.subscribed, true);
+
+  const listBefore = await request(app)
+    .get('/api/alerts')
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(listBefore.status, 200);
+  assert.ok(
+    listBefore.body.alerts.some(
+      (a) => a.type === 'property' && a.propertyId?._id === fullPropId
+    )
+  );
+
+  // Owner opens 2 beds (0 -> 2): triggers email and deactivates property alert
+  const bedRes = await request(app)
+    .patch(`/api/properties/${fullPropId}/beds`)
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({ availableBeds: 2 });
+  assert.equal(bedRes.status, 200);
+
+  const bedAlertEmail = getLastTestEmail();
+  assert.ok(bedAlertEmail);
+  assert.equal(bedAlertEmail.to, 'tenant@smartpg.in');
+  assert.match(bedAlertEmail.subject, /Bed Alert — Full House Test PG/i);
+
+  const listAfterBedOpen = await request(app)
+    .get('/api/alerts')
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(listAfterBedOpen.status, 200);
+  assert.ok(
+    !listAfterBedOpen.body.alerts.some(
+      (a) => a.type === 'property' && a.propertyId?._id === fullPropId
+    )
+  );
+
+  // Tenant saves a search filter alert
+  const searchAlertRes = await request(app)
+    .post('/api/alerts/search')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ city: 'Jaipur', type: 'PG', genderAllowed: 'Co-ed', maxRent: 15000 });
+  assert.equal(searchAlertRes.status, 201);
+  const searchAlertId = searchAlertRes.body.alert._id;
+
+  // Owner lists a matching PG in Jaipur and admin approves it
+  const createJaipurRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({
+      title: 'Pink City Co-living PG',
+      description: 'New PG in Malviya Nagar with open beds.',
+      city: 'Jaipur',
+      locality: 'Malviya Nagar',
+      address: 'JLN Marg, Malviya Nagar',
+      type: 'PG',
+      genderAllowed: 'Co-ed',
+      rentMonthly: 11000,
+      deposit: 11000,
+      totalBeds: 5,
+      availableBeds: 3,
+      latitude: 26.8549,
+      longitude: 75.8243,
+    });
+  assert.equal(createJaipurRes.status, 201);
+
+  const verifyJaipurRes = await request(app)
+    .patch(`/api/admin/properties/${createJaipurRes.body.property._id}/verify`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isVerified: true });
+  assert.equal(verifyJaipurRes.status, 200);
+
+  const searchEmail = getLastTestEmail();
+  assert.ok(searchEmail);
+  assert.equal(searchEmail.to, 'tenant@smartpg.in');
+  assert.match(searchEmail.subject, /Pink City Co-living PG/i);
+
+  // Tenant deletes search alert cleanly
+  const deleteAlertRes = await request(app)
+    .delete(`/api/alerts/${searchAlertId}`)
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(deleteAlertRes.status, 200);
+});

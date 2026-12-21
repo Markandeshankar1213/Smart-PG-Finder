@@ -2,6 +2,7 @@ import { User } from '../models/User.js';
 import { Property } from '../models/Property.js';
 import { VisitBooking } from '../models/VisitBooking.js';
 import { Review } from '../models/Review.js';
+import { notifyMatchingBedAlerts } from '../services/bedAlertService.js';
 
 export async function getDashboardStats(_req, res, next) {
   try {
@@ -89,6 +90,7 @@ export async function verifyProperty(req, res, next) {
       return res.status(404).json({ message: 'Property not found.' });
     }
 
+    const wasVerified = Boolean(property.isVerified);
     if (typeof isVerified === 'boolean') {
       property.isVerified = isVerified;
     }
@@ -101,6 +103,13 @@ export async function verifyProperty(req, res, next) {
     }
 
     await property.save();
+    if (!wasVerified && property.isVerified && property.availableBeds > 0) {
+      await notifyMatchingBedAlerts({
+        property,
+        previousBeds: property.availableBeds,
+        wasVerified,
+      }).catch(() => {});
+    }
     res.json({ property });
   } catch (err) {
     next(err);

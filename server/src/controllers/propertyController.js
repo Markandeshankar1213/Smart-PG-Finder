@@ -2,8 +2,10 @@ import { Property, PROPERTY_TYPES, GENDER_CATEGORIES } from '../models/Property.
 import { User } from '../models/User.js';
 import { VisitBooking } from '../models/VisitBooking.js';
 import { Review } from '../models/Review.js';
+import { BedAlert } from '../models/BedAlert.js';
 import { storeUploadedImages } from '../services/uploadService.js';
 import { fetchNearbyEssentials } from '../services/nearbyService.js';
+import { notifyMatchingBedAlerts } from '../services/bedAlertService.js';
 
 function parseArrayField(val) {
   if (!val) return [];
@@ -375,6 +377,8 @@ export async function updateProperty(req, res, next) {
       return res.status(403).json({ message: 'Not authorized to update this property.' });
     }
 
+    const previousBeds = property.availableBeds;
+
     const updatable = [
       'title',
       'description',
@@ -423,6 +427,13 @@ export async function updateProperty(req, res, next) {
     }
 
     await property.save();
+    if (previousBeds === 0 && property.availableBeds > 0 && property.isVerified) {
+      await notifyMatchingBedAlerts({
+        property,
+        previousBeds,
+        wasVerified: true,
+      }).catch(() => {});
+    }
     res.json({ property });
   } catch (err) {
     next(err);
@@ -449,8 +460,16 @@ export async function updateBedCount(req, res, next) {
       });
     }
 
+    const previousBeds = property.availableBeds;
     property.availableBeds = beds;
     await property.save();
+    if (previousBeds === 0 && beds > 0 && property.isVerified) {
+      await notifyMatchingBedAlerts({
+        property,
+        previousBeds,
+        wasVerified: true,
+      }).catch(() => {});
+    }
     res.json({ property });
   } catch (err) {
     next(err);
@@ -490,6 +509,7 @@ export async function deleteProperty(req, res, next) {
     await Promise.all([
       VisitBooking.deleteMany({ propertyId: property._id }),
       Review.deleteMany({ propertyId: property._id }),
+      BedAlert.deleteMany({ propertyId: property._id }),
       User.updateMany({}, { $pull: { savedProperties: property._id } }),
       property.deleteOne(),
     ]);

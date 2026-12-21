@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
+  BellRing,
   Crosshair,
   Filter,
   List,
@@ -38,6 +40,7 @@ const DEFAULT_FILTERS = {
 };
 
 export default function DiscoverPage() {
+  const navigate = useNavigate();
   const { user, toggleWishlist } = useAuthStore();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -61,6 +64,39 @@ export default function DiscoverPage() {
   const [gpsError, setGpsError] = useState('');
   const [compareItems, setCompareItems] = useState([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [savingSearchAlert, setSavingSearchAlert] = useState(false);
+  const [searchAlertFeedback, setSearchAlertFeedback] = useState('');
+
+  const hasAlertableFilters = Boolean(
+    filters.city || filters.type || filters.genderAllowed || filters.maxRent < 35000
+  );
+  const canSubscribeAlerts = !user || user.role === 'tenant';
+
+  const handleCreateSearchAlert = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      setSavingSearchAlert(true);
+      setSearchAlertFeedback('');
+      const payload = {};
+      if (filters.city) payload.city = filters.city;
+      if (filters.type) payload.type = filters.type;
+      if (filters.genderAllowed) payload.genderAllowed = filters.genderAllowed;
+      if (filters.maxRent < 35000) payload.maxRent = filters.maxRent;
+      const { data } = await api.post('/alerts/search', payload);
+      setSearchAlertFeedback(
+        data.message || 'Alert saved! You will be emailed when a matching bed opens.'
+      );
+    } catch (err) {
+      setSearchAlertFeedback(
+        err.response?.data?.message || 'Could not save search alert.'
+      );
+    } finally {
+      setSavingSearchAlert(false);
+    }
+  };
 
   // Debounce text search
   useEffect(() => {
@@ -576,7 +612,19 @@ export default function DiscoverPage() {
               } found`}
         </p>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canSubscribeAlerts && hasAlertableFilters && (
+            <button
+              type="button"
+              onClick={handleCreateSearchAlert}
+              disabled={savingSearchAlert}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 shadow-sm transition hover:bg-amber-100 disabled:opacity-50"
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              <span>{savingSearchAlert ? 'Saving...' : 'Get Bed Alerts'}</span>
+            </button>
+          )}
+
           <select
             value={filters.sort}
             onChange={(e) => setFilters((p) => ({ ...p, sort: e.target.value }))}
@@ -612,6 +660,28 @@ export default function DiscoverPage() {
         </div>
       </div>
 
+      {searchAlertFeedback && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+          <span className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-amber-600" />
+            <span>{searchAlertFeedback}</span>
+            {user && (
+              <Link to="/tenant" className="font-bold underline hover:text-amber-700">
+                Manage in Dashboard
+              </Link>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSearchAlertFeedback('')}
+            className="text-amber-700 hover:text-amber-900"
+            aria-label="Dismiss alert message"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Discovery Layout: Clean Grid by Default, Split Screen when Map View is Enabled */}
       <div
         className={
@@ -646,13 +716,28 @@ export default function DiscoverPage() {
                   : 'Verified PGs and shared flats added by property owners will appear here once approved by an admin.'}
               </p>
               {(filters.search || filters.city || filters.type || filters.genderAllowed || landmarkPin) && (
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  Reset All Filters
-                </button>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Reset All Filters
+                  </button>
+                  {canSubscribeAlerts && hasAlertableFilters && (
+                    <button
+                      type="button"
+                      onClick={handleCreateSearchAlert}
+                      disabled={savingSearchAlert}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      <span>
+                        {savingSearchAlert ? 'Saving...' : 'Notify Me When Available'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           ) : (

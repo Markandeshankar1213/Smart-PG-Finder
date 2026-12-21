@@ -10,6 +10,7 @@ import { VisitBooking } from './models/VisitBooking.js';
 import { Review } from './models/Review.js';
 import { Conversation } from './models/Conversation.js';
 import { Message } from './models/Message.js';
+import { BedAlert } from './models/BedAlert.js';
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ async function startServer() {
     Review.syncIndexes(),
     Conversation.syncIndexes(),
     Message.syncIndexes(),
+    BedAlert.syncIndexes(),
   ]);
 
   if (process.env.AUTO_SEED === 'true') {

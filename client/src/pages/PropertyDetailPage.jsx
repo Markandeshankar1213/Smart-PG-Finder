@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   BadgeCheck,
   BedDouble,
+  Bell,
+  BellRing,
   Calendar,
   Check,
   CheckCircle2,
@@ -36,6 +38,9 @@ export default function PropertyDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeImg, setActiveImg] = useState(0);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [bedAlertSubscribed, setBedAlertSubscribed] = useState(false);
+  const [togglingAlert, setTogglingAlert] = useState(false);
+  const [bedAlertFeedback, setBedAlertFeedback] = useState('');
 
   // Visit scheduler state
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -88,6 +93,46 @@ export default function PropertyDetailPage() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'tenant' || !property?._id) {
+      setBedAlertSubscribed(false);
+      return;
+    }
+    let cancelled = false;
+    api
+      .get('/alerts')
+      .then(({ data }) => {
+        if (cancelled) return;
+        const active = (data.alerts || []).some(
+          (a) =>
+            a.type === 'property' &&
+            (a.propertyId?._id || a.propertyId) === property._id
+        );
+        setBedAlertSubscribed(active);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, property?._id]);
+
+  const handleToggleBedAlert = async () => {
+    if (!property?._id) return;
+    try {
+      setTogglingAlert(true);
+      setBedAlertFeedback('');
+      const { data } = await api.post(`/alerts/property/${property._id}`);
+      setBedAlertSubscribed(Boolean(data.subscribed));
+      setBedAlertFeedback(data.message || '');
+    } catch (err) {
+      setBedAlertFeedback(
+        err.response?.data?.message || 'Could not update bed alert.'
+      );
+    } finally {
+      setTogglingAlert(false);
+    }
+  };
 
   useEffect(() => {
     if (visitDate) loadSlots();
@@ -660,6 +705,66 @@ export default function PropertyDetailPage() {
                   </button>
                 )}
               </form>
+
+              {property.availableBeds === 0 &&
+                property.isVerified &&
+                user?.role !== 'owner' &&
+                user?.role !== 'admin' && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-amber-900">
+                          All beds are currently occupied
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-amber-800/90">
+                          Get an instant email alert as soon as the owner opens a bed here.
+                        </p>
+                        {user ? (
+                          <button
+                            type="button"
+                            onClick={handleToggleBedAlert}
+                            disabled={togglingAlert}
+                            className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                              bedAlertSubscribed
+                                ? 'border border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700'
+                                : 'bg-amber-600 text-white hover:bg-amber-700'
+                            }`}
+                          >
+                            {bedAlertSubscribed ? (
+                              <>
+                                <BellRing className="h-3.5 w-3.5" />
+                                <span>
+                                  {togglingAlert ? 'Updating...' : 'Alert Active (Click to Turn Off)'}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Bell className="h-3.5 w-3.5" />
+                                <span>
+                                  {togglingAlert ? 'Saving...' : 'Notify Me When a Bed Opens'}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <Link
+                            to="/login"
+                            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
+                          >
+                            <Bell className="h-3.5 w-3.5" />
+                            <span>Sign In for Bed Alerts</span>
+                          </Link>
+                        )}
+                        {bedAlertFeedback && (
+                          <p className="mt-2 text-[11px] font-medium text-amber-900">
+                            {bedAlertFeedback}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
             </div>
 
             {/* Owner Card — Encrypted Chat without Exposing Phone Number */}
