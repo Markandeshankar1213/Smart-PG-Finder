@@ -914,3 +914,152 @@ test('Roommate matchmaking computes compatibility, prevents duplicates, and unlo
   assert.ok(roommateConvo);
   assert.equal(roommateConvo.contextType, 'roommate');
 });
+
+test('Token bed reservation locks 1 bed atomically and generates an official receipt', async () => {
+  const [ownerLogin, adminLogin, tenantLogin] = await Promise.all([
+    request(app).post('/api/auth/login').send({ email: 'owner@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'admin@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'tenant@smartpg.in', password: 'Demo@123' }),
+  ]);
+
+  const ownerToken = ownerLogin.body.token;
+  const adminToken = adminLogin.body.token;
+  const tenantToken = tenantLogin.body.token;
+
+  const propRes = await request(app)
+    .post('/api/properties')
+    .set('Authorization', `Bearer ${ownerToken}`)
+    .send({
+      title: 'One Bed Token PG',
+      description: 'Single remaining bed test listing.',
+      city: 'Pune',
+      locality: 'Viman Nagar',
+      address: 'Lane 4, Viman Nagar',
+      type: 'PG',
+      genderAllowed: 'Co-ed',
+      rentMonthly: 12000,
+      deposit: 12000,
+      totalBeds: 2,
+      availableBeds: 1,
+      latitude: 18.5679,
+      longitude: 73.9143,
+    });
+  assert.equal(propRes.status, 201);
+  const propId = propRes.body.property._id;
+
+  const verifyRes = await request(app)
+    .patch(`/api/admin/properties/${propId}/verify`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isVerified: true });
+  assert.equal(verifyRes.status, 200);
+
+  const orderRes = await request(app)
+    .post('/api/payments/token/order')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ propertyId: propId, moveInDate: '2027-01-15' });
+  assert.equal(orderRes.status, 201);
+  assert.equal(orderRes.body.order.amountInr, 3000);
+
+  const verifyPayRes = await request(app)
+    .post('/api/payments/token/verify')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ orderId: orderRes.body.order.id });
+  assert.equal(verifyPayRes.status, 200);
+  assert.equal(verifyPayRes.body.booking.status, 'paid');
+  assert.equal(verifyPayRes.body.booking.bedLocked, true);
+  assert.equal(verifyPayRes.body.booking.propertyId.availableBeds, 0);
+
+  const receiptRes = await request(app)
+    .get(`/api/payments/${verifyPayRes.body.booking._id}/receipt`)
+    .set('Authorization', `Bearer ${tenantToken}`);
+  assert.equal(receiptRes.status, 200);
+  assert.match(receiptRes.body.receipt.receiptNumber, /^SPG-/);
+
+  // Attempting another order on now-full property returns 409
+  const secondOrderRes = await request(app)
+    .post('/api/payments/token/order')
+    .set('Authorization', `Bearer ${tenantToken}`)
+    .send({ propertyId: propId, moveInDate: '2027-02-01' });
+  assert.equal(secondOrderRes.status, 409);
+});
+
+test('KYC submission, admin approval, safety reporting, and blocking enforce trust rules', async () => {
+  const [adminLogin, t1Login, t2Login] = await Promise.all([
+    request(app).post('/api/auth/login').send({ email: 'admin@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'tenant@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'kabir@smartpg.in', password: 'Demo@123' }),
+  ]);
+
+  const adminToken = adminLogin.body.token;
+  const t1Token = t1Login.body.token;
+  const t2Token = t2Login.body.token;
+  const t2Id = t2Login.body.user.id;
+
+  // t2 submits Student / Work KYC
+  const kycSubmitRes = await request(app)
+    .post('/api/trust/kyc')
+    .set('Authorization', `Bearer ${t2Token}`)
+    .send({ docType: 'Company ID', organizationOrCollege: 'SmartPG Engineering' });
+  assert.equal(kycSubmitRes.status, 200);
+  assert.equal(kycSubmitRes.body.kyc.status, 'pending');
+
+  // Admin approves t2 KYC
+  const kycApproveRes = await request(app)
+    .patch(`/api/admin/users/${t2Id}/kyc`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ status: 'verified' });
+  assert.equal(kycApproveRes.status, 200);
+  assert.equal(kycApproveRes.body.user.kyc.status, 'verified');
+
+  // Roommate list reflects kycVerified: true before blocking
+  const listBeforeBlock = await request(app)
+    .get('/api/roommates?city=Bengaluru')
+    .set('Authorization', `Bearer ${t1Token}`);
+  const kabirBefore = listBeforeBlock.body.posts.find((p) => p.userId?._id === t2Id);
+  assert.ok(kabirBefore);
+  assert.equal(kabirBefore.userId.kycVerified, true);
+
+  // t1 submits a safety report and admin resolves it
+  const reportRes = await request(app)
+    .post('/api/trust/report')
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({
+      targetType: 'user',
+      targetId: t2Id,
+      reason: 'Test moderation check',
+      details: 'Verifying admin safety queue.',
+    });
+  assert.equal(reportRes.status, 201);
+
+  const reportsQueue = await request(app)
+    .get('/api/admin/reports?status=open')
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(reportsQueue.status, 200);
+  assert.ok(reportsQueue.body.reports.some((r) => r._id === reportRes.body.report._id));
+
+  const resolveRes = await request(app)
+    .patch(`/api/admin/reports/${reportRes.body.report._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ status: 'resolved' });
+  assert.equal(resolveRes.status, 200);
+  assert.equal(resolveRes.body.report.status, 'resolved');
+
+  // t1 blocks t2 -> hides t2 from roommate matches cleanly, then unblocks
+  const blockRes = await request(app)
+    .post(`/api/trust/block/${t2Id}`)
+    .set('Authorization', `Bearer ${t1Token}`);
+  assert.equal(blockRes.status, 200);
+  assert.equal(blockRes.body.blocked, true);
+
+  const listAfterBlock = await request(app)
+    .get('/api/roommates?city=Bengaluru')
+    .set('Authorization', `Bearer ${t1Token}`);
+  assert.ok(!listAfterBlock.body.posts.some((p) => p.userId?._id === t2Id));
+
+  // Unblock cleanly so future state remains clean
+  const unblockRes = await request(app)
+    .post(`/api/trust/block/${t2Id}`)
+    .set('Authorization', `Bearer ${t1Token}`);
+  assert.equal(unblockRes.status, 200);
+  assert.equal(unblockRes.body.blocked, false);
+});

@@ -1,3 +1,5 @@
+import { reportError } from '../utils/logger.js';
+
 export class AppError extends Error {
   constructor(message, statusCode = 400) {
     super(message);
@@ -40,6 +42,9 @@ export function errorHandler(err, _req, res, _next) {
   }
 
   const statusCode = err.statusCode || 500;
+  if (statusCode >= 500) {
+    reportError(err, { path: _req?.originalUrl, method: _req?.method }).catch(() => {});
+  }
   res.status(statusCode).json({
     message: err.message || 'Internal server error',
   });

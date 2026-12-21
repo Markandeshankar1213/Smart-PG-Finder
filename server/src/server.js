@@ -13,6 +13,8 @@ import { Message } from './models/Message.js';
 import { BedAlert } from './models/BedAlert.js';
 import { RoommatePost } from './models/RoommatePost.js';
 import { RoommateRequest } from './models/RoommateRequest.js';
+import { TokenBooking } from './models/TokenBooking.js';
+import { Report } from './models/Report.js';
 
 dotenv.config();
 
@@ -31,6 +33,8 @@ async function startServer() {
     BedAlert.syncIndexes(),
     RoommatePost.syncIndexes(),
     RoommateRequest.syncIndexes(),
+    TokenBooking.syncIndexes(),
+    Report.syncIndexes(),
   ]);
 
   if (process.env.AUTO_SEED === 'true') {

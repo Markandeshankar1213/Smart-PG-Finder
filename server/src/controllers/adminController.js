@@ -191,3 +191,77 @@ export async function deleteUser(req, res, next) {
     next(err);
   }
 }
+
+export async function listKycQueue(req, res, next) {
+  try {
+    const status = req.query.status || 'pending';
+    const query =
+      status === 'all' ? { 'kyc.status': { $ne: 'none' } } : { 'kyc.status': status };
+    const users = await User.find(query).select('-passwordHash').sort({ 'kyc.submittedAt': -1 });
+    res.json({ users });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function reviewUserKyc(req, res, next) {
+  try {
+    const { status, reviewedNotes } = req.body;
+    if (!['verified', 'rejected'].includes(status)) {
+      return res.status(400).json({ message: "KYC decision must be 'verified' or 'rejected'." });
+    }
+    const user = await User.findById(req.params.id).select('-passwordHash');
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+    user.kyc = {
+      ...(user.kyc?.toObject ? user.kyc.toObject() : user.kyc || {}),
+      status,
+      reviewedNotes: reviewedNotes ? String(reviewedNotes).trim().slice(0, 300) : '',
+    };
+    await user.save();
+    res.json({ user, message: `User KYC marked as ${status}.` });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listReports(req, res, next) {
+  try {
+    const { Report } = await import('../models/Report.js');
+    const status = req.query.status;
+    const query = status && ['open', 'resolved', 'dismissed'].includes(status) ? { status } : {};
+    const reports = await Report.find(query)
+      .populate('reporterId', 'name email role')
+      .populate('targetUserId', 'name email role isActive')
+      .populate('targetPropertyId', 'title city isVerified')
+      .populate('targetRoommatePostId', 'city locality bio')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ reports });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateReportStatus(req, res, next) {
+  try {
+    const { Report } = await import('../models/Report.js');
+    const { status, adminNotes } = req.body;
+    if (!['open', 'resolved', 'dismissed'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid report status.' });
+    }
+    const report = await Report.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({ message: 'Report not found.' });
+    }
+    report.status = status;
+    if (adminNotes !== undefined) {
+      report.adminNotes = String(adminNotes).trim().slice(0, 400);
+    }
+    await report.save();
+    res.json({ report, message: 'Report updated.' });
+  } catch (err) {
+    next(err);
+  }
+}

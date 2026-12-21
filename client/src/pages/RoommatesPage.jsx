@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BadgeCheck,
+  Ban,
   Briefcase,
   Building2,
   Calendar,
   Check,
   CheckCircle2,
   Filter,
+  Flag,
   Inbox,
   Lock,
   MapPin,
@@ -187,6 +190,41 @@ export default function RoommatesPage() {
       });
     } finally {
       setRespondingId(null);
+    }
+  };
+
+  const handleReportPost = async (post) => {
+    const reason = prompt('Reason for reporting this roommate card:');
+    if (!reason?.trim()) return;
+    try {
+      const { data } = await api.post('/trust/report', {
+        targetType: 'roommate_post',
+        targetId: post._id,
+        reason: reason.trim(),
+      });
+      setFeedback({ type: 'success', text: data.message || 'Report submitted.' });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Could not submit report.',
+      });
+    }
+  };
+
+  const handleBlockRoommate = async (post) => {
+    if (!post.userId?._id) return;
+    if (!confirm(`Block ${post.userId.name}? They will be hidden from your matches and chats.`)) {
+      return;
+    }
+    try {
+      const { data } = await api.post(`/trust/block/${post.userId._id}`);
+      setFeedback({ type: 'success', text: data.message || 'User blocked.' });
+      await loadPosts();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Could not block user.',
+      });
     }
   };
 
@@ -483,9 +521,19 @@ export default function RoommatesPage() {
                             {name.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <h2 className="font-display text-base font-bold text-slate-900">
-                              {name}
-                            </h2>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h2 className="font-display text-base font-bold text-slate-900">
+                                {name}
+                              </h2>
+                              {post.userId?.kycVerified && (
+                                <span
+                                  title="KYC Verified"
+                                  className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                                >
+                                  <BadgeCheck className="h-3 w-3" /> Verified
+                                </span>
+                              )}
+                            </div>
                             {post.occupation && (
                               <p className="flex items-center gap-1 text-xs text-slate-500">
                                 <Briefcase className="h-3 w-3" />
@@ -495,12 +543,34 @@ export default function RoommatesPage() {
                           </div>
                         </div>
 
-                        {post.matchScore !== null && !post.isOwnPost && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                            <Sparkles className="h-3 w-3" />
-                            {post.matchScore}% Match
-                          </span>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {post.matchScore !== null && !post.isOwnPost && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                              <Sparkles className="h-3 w-3" />
+                              {post.matchScore}% Match
+                            </span>
+                          )}
+                          {user && !post.isOwnPost && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleReportPost(post)}
+                                title="Report card"
+                                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
+                              >
+                                <Flag className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBlockRoommate(post)}
+                                title="Block user"
+                                className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {/* Key Specs */}

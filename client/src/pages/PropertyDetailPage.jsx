@@ -10,6 +10,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
+  FileText,
   Flag,
   Heart,
   Lock,
@@ -17,6 +19,7 @@ import {
   MessageSquare,
   Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Star,
   User,
@@ -25,6 +28,7 @@ import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
 import NearbyEssentials from '../components/NearbyEssentials.jsx';
+import ReceiptModal from '../components/ReceiptModal.jsx';
 
 export default function PropertyDetailPage() {
   const { id } = useParams();
@@ -41,6 +45,14 @@ export default function PropertyDetailPage() {
   const [bedAlertSubscribed, setBedAlertSubscribed] = useState(false);
   const [togglingAlert, setTogglingAlert] = useState(false);
   const [bedAlertFeedback, setBedAlertFeedback] = useState('');
+  const [tokenMoveInDate, setTokenMoveInDate] = useState(
+    () => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  );
+  const [reservingToken, setReservingToken] = useState(false);
+  const [sandboxOrder, setSandboxOrder] = useState(null);
+  const [tokenError, setTokenError] = useState('');
+  const [paidReceipt, setPaidReceipt] = useState(null);
+  const [receiptModalData, setReceiptModalData] = useState(null);
 
   // Visit scheduler state
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -131,6 +143,79 @@ export default function PropertyDetailPage() {
       );
     } finally {
       setTogglingAlert(false);
+    }
+  };
+
+  const loadRazorpayScript = () =>
+    new Promise((resolve) => {
+      if (window.Razorpay) return resolve(true);
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const handleVerifyPaymentOrder = async (payload) => {
+    const { data } = await api.post('/payments/token/verify', payload);
+    setPaidReceipt(data.booking);
+    setSandboxOrder(null);
+    if (data.booking?.bedLocked) {
+      setProperty((prev) =>
+        prev ? { ...prev, availableBeds: Math.max(0, prev.availableBeds - 1) } : prev
+      );
+    }
+  };
+
+  const handleStartTokenBooking = async () => {
+    if (!property?._id) return;
+    try {
+      setReservingToken(true);
+      setTokenError('');
+      const { data } = await api.post('/payments/token/order', {
+        propertyId: property._id,
+        moveInDate: tokenMoveInDate,
+      });
+
+      if (data.order?.mode === 'razorpay' && data.order?.keyId) {
+        const loaded = await loadRazorpayScript();
+        if (!loaded) {
+          setTokenError('Unable to load Razorpay Checkout script. Please retry.');
+          return;
+        }
+        const rzp = new window.Razorpay({
+          key: data.order.keyId,
+          amount: data.order.amountPaise,
+          currency: 'INR',
+          name: 'SmartPG Finder',
+          description: `Bed Reservation Token — ${property.title}`,
+          order_id: data.order.id,
+          prefill: { name: user?.name || '', email: user?.email || '' },
+          handler: async (response) => {
+            try {
+              await handleVerifyPaymentOrder({
+                orderId: data.order.id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+            } catch (err) {
+              setTokenError(
+                err.response?.data?.message || 'Payment signature verification failed.'
+              );
+            }
+          },
+          theme: { color: '#4f46e5' },
+        });
+        rzp.open();
+      } else {
+        setSandboxOrder(data.order);
+      }
+    } catch (err) {
+      setTokenError(
+        err.response?.data?.message || 'Could not initiate bed reservation.'
+      );
+    } finally {
+      setReservingToken(false);
     }
   };
 
@@ -767,6 +852,83 @@ export default function PropertyDetailPage() {
                 )}
             </div>
 
+            {/* Token Bed Reservation Checkout Card */}
+            {property.isVerified && canTenantAct && (property.availableBeds > 0 || paidReceipt) && (
+              <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-emerald-600" />
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Instant Bed Reservation (Token Deposit)
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Lock 1 bed immediately with a refundable token deposit and get an official PDF receipt.
+                </p>
+
+                {paidReceipt ? (
+                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+                    <p className="font-bold">
+                      Bed Locked! Receipt #{paidReceipt.receiptNumber}
+                    </p>
+                    <p className="mt-0.5">
+                      Token paid: {formatCurrency(paidReceipt.amountInr)} • Move-in: {paidReceipt.moveInDate}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalData(paidReceipt)}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      View / Save PDF Receipt
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Expected Move-In Date
+                      </label>
+                      <input
+                        type="date"
+                        min={new Date().toISOString().slice(0, 10)}
+                        value={tokenMoveInDate}
+                        onChange={(e) => setTokenMoveInDate(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    {tokenError && (
+                      <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700">
+                        {tokenError}
+                      </p>
+                    )}
+                    {user ? (
+                      <button
+                        type="button"
+                        onClick={handleStartTokenBooking}
+                        disabled={reservingToken}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <CreditCard className="h-4 w-4" />
+                        {reservingToken
+                          ? 'Preparing Order...'
+                          : `Reserve Bed — Pay ${formatCurrency(
+                              Math.min(5000, Math.max(1000, Math.round((property.rentMonthly || 4000) * 0.25)))
+                            )} Token`}
+                      </button>
+                    ) : (
+                      <Link
+                        to="/login"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <CreditCard className="h-4 w-4" />
+                        Sign In to Reserve Bed
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Owner Card — Encrypted Chat without Exposing Phone Number */}
             {property.ownerId && (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -778,9 +940,16 @@ export default function PropertyDetailPage() {
                     <User className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {property.ownerId.name}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-900">
+                        {property.ownerId.name}
+                      </p>
+                      {property.ownerId.kyc?.status === 'verified' && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <ShieldCheck className="h-3 w-3" /> KYC Verified
+                        </span>
+                      )}
+                    </div>
                     <p className="flex items-center gap-1 text-xs text-emerald-700">
                       <Lock className="h-3 w-3" />
                       Phone number kept private
@@ -842,6 +1011,51 @@ export default function PropertyDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Sandbox Checkout Modal (when RAZORPAY_KEY_ID is not yet configured) */}
+      {sandboxOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+              Razorpay Sandbox Mode
+            </span>
+            <h3 className="mt-2 font-display text-lg font-extrabold text-slate-900">
+              Complete Token Deposit
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Reserving 1 bed at <strong>{sandboxOrder.propertyTitle}</strong> for move-in on{' '}
+              <strong>{tokenMoveInDate}</strong>.
+            </p>
+            <div className="mt-4 rounded-xl bg-slate-50 p-4 text-center">
+              <p className="text-xs font-semibold text-slate-500">Payable Token Amount</p>
+              <p className="font-display text-3xl font-extrabold text-slate-900">
+                {formatCurrency(sandboxOrder.amountInr)}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Order ID: {sandboxOrder.id}
+              </p>
+            </div>
+            <div className="mt-5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSandboxOrder(null)}
+                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVerifyPaymentOrder({ orderId: sandboxOrder.id })}
+                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                Simulate Payment Success
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ReceiptModal receipt={receiptModalData} onClose={() => setReceiptModalData(null)} />
     </div>
   );
 }

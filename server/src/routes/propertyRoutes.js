@@ -22,18 +22,23 @@ router.get('/owner/mine', protect, authorize('owner', 'admin'), getMyProperties)
 router.get('/:id/nearby', getNearbyEssentials);
 router.get('/:id', optionalProtect, getPropertyById);
 
+const propertyUploadFields = uploadMiddleware.fields([
+  { name: 'images', maxCount: 8 },
+  { name: 'verificationDoc', maxCount: 1 },
+]);
+
 router.post(
   '/',
   protect,
   authorize('owner', 'admin'),
-  uploadMiddleware.array('images', 8),
+  propertyUploadFields,
   createProperty
 );
 router.put(
   '/:id',
   protect,
   authorize('owner', 'admin'),
-  uploadMiddleware.array('images', 8),
+  propertyUploadFields,
   updateProperty
 );
 router.patch('/:id/beds', protect, authorize('owner', 'admin'), updateBedCount);

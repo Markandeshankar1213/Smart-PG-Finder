@@ -6,9 +6,12 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CreditCard,
+  FileText,
   Heart,
   Lock,
   MessageSquare,
+  ShieldCheck,
   Sparkles,
   Trash2,
   XCircle,
@@ -17,6 +20,8 @@ import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
 import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
 import VisitCalendarButtons from '../components/VisitCalendarButtons.jsx';
+import ReceiptModal from '../components/ReceiptModal.jsx';
+import KycCard from '../components/KycCard.jsx';
 import {
   CITIES,
   GENDER_CATEGORIES,
@@ -42,6 +47,8 @@ export default function TenantDashboard() {
   const [alerts, setAlerts] = useState([]);
   const [loadingAlerts, setLoadingAlerts] = useState(true);
   const [removingAlertId, setRemovingAlertId] = useState(null);
+  const [tokenBookings, setTokenBookings] = useState([]);
+  const [activeReceipt, setActiveReceipt] = useState(null);
 
   const [prefs, setPrefs] = useState({
     lifestyleTags: user?.preferences?.lifestyleTags || [],
@@ -69,8 +76,12 @@ export default function TenantDashboard() {
   const loadAlerts = useCallback(async () => {
     try {
       setLoadingAlerts(true);
-      const { data } = await api.get('/alerts');
-      setAlerts(data.alerts || []);
+      const [alertsRes, paymentsRes] = await Promise.all([
+        api.get('/alerts'),
+        api.get('/payments/mine'),
+      ]);
+      setAlerts(alertsRes.data.alerts || []);
+      setTokenBookings(paymentsRes.data.bookings || []);
     } finally {
       setLoadingAlerts(false);
     }
@@ -149,9 +160,10 @@ export default function TenantDashboard() {
         <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:inline-flex">
           {[
             { id: 'visits', label: `Visit Bookings (${bookings.length})` },
+            { id: 'reservations', label: `Token Bookings (${tokenBookings.length})` },
             { id: 'wishlist', label: `Saved (${savedProperties.length})` },
             { id: 'alerts', label: `Bed Alerts (${alerts.length})` },
-            { id: 'preferences', label: 'Roommate Profile' },
+            { id: 'preferences', label: 'Roommate Profile & KYC' },
           ].map((item) => (
             <button
               key={item.id}
@@ -330,12 +342,13 @@ export default function TenantDashboard() {
         </div>
       )}
 
-      {/* Roommate Lifestyle Preferences Tab */}
+      {/* Roommate Lifestyle Preferences & KYC Tab */}
       {tab === 'preferences' && (
-        <form
-          onSubmit={handleSavePrefs}
-          className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <form
+            onSubmit={handleSavePrefs}
+            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-amber-500" />
             <h2 className="font-display text-lg font-bold text-slate-900">
@@ -443,6 +456,8 @@ export default function TenantDashboard() {
             {savingPrefs ? 'Saving...' : 'Save Preferences'}
           </button>
         </form>
+        <KycCard title="Tenant / Student / Work KYC Verification" />
+        </div>
       )}
 
       {tab === 'alerts' && (
@@ -522,6 +537,64 @@ export default function TenantDashboard() {
           )}
         </div>
       )}
+
+      {tab === 'reservations' && (
+        <div className="space-y-3">
+          {tokenBookings.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <CreditCard className="mx-auto h-8 w-8 text-slate-300" />
+              <p className="mt-2 text-sm font-semibold text-slate-700">
+                No token bed reservations yet.
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Open any verified stay with vacant beds to reserve your bed online and download your receipt.
+              </p>
+              <Link
+                to="/discover"
+                className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Explore Verified Stays
+              </Link>
+            </div>
+          ) : (
+            tokenBookings.map((tb) => (
+              <div
+                key={tb._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/properties/${tb.propertyId?._id}`}
+                      className="font-display text-sm font-bold text-slate-900 hover:text-indigo-600"
+                    >
+                      {tb.propertyId?.title}
+                    </Link>
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-emerald-700">
+                      {tb.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Receipt #{tb.receiptNumber} • Token: {formatCurrency(tb.amountInr)} • Move-in: {tb.moveInDate}
+                  </p>
+                </div>
+                {tb.status === 'paid' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveReceipt(tb)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    View / Save PDF Receipt
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      <ReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />
     </div>
   );
 }

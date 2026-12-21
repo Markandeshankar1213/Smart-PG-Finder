@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Ban,
+  Flag,
   Lock,
   MessageSquare,
   Send,
@@ -308,6 +310,37 @@ export default function MessagesPage() {
     inputRef.current?.focus();
   };
 
+  const [safetyNotice, setSafetyNotice] = useState('');
+
+  const handleReportPeer = async () => {
+    if (!activePeer?._id) return;
+    const reason = prompt('Reason for reporting this user (e.g., spam, fake listing, harassment):');
+    if (!reason?.trim()) return;
+    try {
+      const { data } = await api.post('/trust/report', {
+        targetType: 'user',
+        targetId: activePeer._id,
+        reason: reason.trim(),
+      });
+      setSafetyNotice(data.message || 'Report submitted.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not submit report.');
+    }
+  };
+
+  const handleBlockPeer = async () => {
+    if (!activePeer?._id) return;
+    if (!confirm(`Block ${activePeer.name}? Neither of you will be able to send messages here.`)) {
+      return;
+    }
+    try {
+      const { data } = await api.post(`/trust/block/${activePeer._id}`);
+      setSafetyNotice(data.message || 'User updated.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update block status.');
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6 sm:py-6">
       <h1
@@ -452,7 +485,34 @@ export default function MessagesPage() {
                     )}
                   </div>
                 </div>
+
+                {activePeer?._id && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleReportPeer}
+                      title="Report user"
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-amber-600"
+                    >
+                      <Flag className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBlockPeer}
+                      title="Block / Unblock user"
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {safetyNotice && (
+                <div className="border-b border-amber-100 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-800">
+                  {safetyNotice}
+                </div>
+              )}
 
               {/* Message List */}
               <div

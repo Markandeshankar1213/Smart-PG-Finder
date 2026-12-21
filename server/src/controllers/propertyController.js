@@ -215,7 +215,7 @@ export async function listProperties(req, res, next) {
 export async function getPropertyById(req, res, next) {
   try {
     const property = await Property.findById(req.params.id)
-      .populate('ownerId', 'name publicKey')
+      .populate('ownerId', 'name publicKey kyc.status')
       .lean();
 
     if (!property) {
@@ -298,11 +298,25 @@ export async function createProperty(req, res, next) {
       return res.status(400).json({ message: 'Valid latitude and longitude coordinates are required.' });
     }
 
-    const uploadedImages = await storeUploadedImages(req.files || []);
+    const imageFiles = Array.isArray(req.files) ? req.files : req.files?.images || [];
+    const docFiles = !Array.isArray(req.files) ? req.files?.verificationDoc || [] : [];
+
+    const [uploadedImages, uploadedDocs] = await Promise.all([
+      storeUploadedImages(imageFiles),
+      storeUploadedImages(docFiles),
+    ]);
     const providedUrls = parseArrayField(imageUrls).map((url) => ({
       url,
       publicId: '',
     }));
+
+    const verificationDoc = uploadedDocs[0]
+      ? {
+          url: uploadedDocs[0].url,
+          publicId: uploadedDocs[0].publicId || '',
+          docType: String(req.body.verificationDocType || 'Ownership Proof').slice(0, 60),
+        }
+      : { url: '', publicId: '', docType: '' };
 
     const images = [...uploadedImages, ...providedUrls];
     if (!images.length) {
@@ -341,6 +355,7 @@ export async function createProperty(req, res, next) {
         coordinates: [lng, lat],
       },
       isVerified: false,
+      verificationDoc,
     });
 
     res.status(201).json({ property });
@@ -412,9 +427,22 @@ export async function updateProperty(req, res, next) {
       }
     }
 
-    if (req.files && req.files.length) {
-      const newImages = await storeUploadedImages(req.files);
+    const imageFiles = Array.isArray(req.files) ? req.files : req.files?.images || [];
+    const docFiles = !Array.isArray(req.files) ? req.files?.verificationDoc || [] : [];
+
+    if (imageFiles.length) {
+      const newImages = await storeUploadedImages(imageFiles);
       property.images.push(...newImages);
+    }
+    if (docFiles.length) {
+      const [newDoc] = await storeUploadedImages(docFiles);
+      if (newDoc) {
+        property.verificationDoc = {
+          url: newDoc.url,
+          publicId: newDoc.publicId || '',
+          docType: String(req.body.verificationDocType || 'Ownership Proof').slice(0, 60),
+        };
+      }
     }
 
     if (property.availableBeds > property.totalBeds) {

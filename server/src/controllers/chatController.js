@@ -281,6 +281,20 @@ export async function sendEncryptedMessage(req, res, next) {
       return res.status(403).json({ message: 'Not authorized to send messages here.' });
     }
 
+    const peerId = isTenant ? conversation.ownerId : conversation.tenantId;
+    const recipient = await User.findById(peerId).select('blockedUsers');
+    const senderBlockedPeer = (req.user.blockedUsers || []).some(
+      (bid) => bid.toString() === peerId.toString()
+    );
+    const peerBlockedSender = (recipient?.blockedUsers || []).some(
+      (bid) => bid.toString() === userId
+    );
+    if (senderBlockedPeer || peerBlockedSender) {
+      return res.status(403).json({
+        message: 'Messaging unavailable because one participant has blocked the other.',
+      });
+    }
+
     const message = await Message.create({
       conversationId: conversation._id,
       senderId: req.user._id,

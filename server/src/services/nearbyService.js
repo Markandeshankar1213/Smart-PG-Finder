@@ -1,14 +1,13 @@
+import { cacheGet, cacheSet, clearMemoryCache } from '../utils/cache.js';
+
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const MAX_CACHE_ENTRIES = 500;
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];
 
-const nearbyCache = new Map();
-
 export function clearNearbyCache() {
-  nearbyCache.clear();
+  clearMemoryCache();
 }
 
 function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -91,10 +90,10 @@ async function queryOverpass(query) {
 }
 
 export async function fetchNearbyEssentials({ propertyId, lat, lng, radiusMeters = 2000 }) {
-  const cacheKey = `${propertyId}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
-  const cached = nearbyCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return { ...cached.payload, cached: true };
+  const cacheKey = `nearby:${propertyId}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
   }
 
   const elements = await queryOverpass(buildOverpassQuery(lat, lng, radiusMeters));
@@ -145,14 +144,7 @@ export async function fetchNearbyEssentials({ propertyId, lat, lng, radiusMeters
   }
 
   const payload = { places, radiusMeters, source: 'openstreetmap' };
-  if (nearbyCache.size >= MAX_CACHE_ENTRIES) {
-    const firstKey = nearbyCache.keys().next().value;
-    nearbyCache.delete(firstKey);
-  }
-  nearbyCache.set(cacheKey, {
-    payload,
-    expiresAt: Date.now() + CACHE_TTL_MS,
-  });
+  await cacheSet(cacheKey, payload, CACHE_TTL_MS);
 
   return { ...payload, cached: false };
 }

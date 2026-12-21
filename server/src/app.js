@@ -13,6 +13,9 @@ import adminRoutes from './routes/adminRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import alertRoutes from './routes/alertRoutes.js';
 import roommateRoutes from './routes/roommateRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
+import trustRoutes from './routes/trustRoutes.js';
+import { isDistributedCacheEnabled } from './utils/cache.js';
 
 export function createApp() {
   const app = express();
@@ -48,7 +51,14 @@ export function createApp() {
     })
   );
 
-  app.use(express.json({ limit: '5mb' }));
+  app.use(
+    express.json({
+      limit: '5mb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
@@ -70,6 +80,9 @@ export function createApp() {
             process.env.CLOUDINARY_API_SECRET
         ),
         googleAuth: Boolean(process.env.GOOGLE_CLIENT_ID),
+        payments: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+        distributedCache: isDistributedCacheEnabled(),
+        errorTracking: Boolean(process.env.SENTRY_DSN),
       },
     });
   });
@@ -82,6 +95,8 @@ export function createApp() {
   app.use('/api/chat', chatRoutes);
   app.use('/api/alerts', alertRoutes);
   app.use('/api/roommates', roommateRoutes);
+  app.use('/api/payments', paymentRoutes);
+  app.use('/api/trust', trustRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'API route not found' });

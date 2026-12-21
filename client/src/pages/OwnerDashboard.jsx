@@ -5,6 +5,8 @@ import {
   Calendar,
   Check,
   Clock,
+  CreditCard,
+  FileText,
   Lock,
   MessageSquare,
   Minus,
@@ -22,6 +24,8 @@ import { useAuthStore } from '../store/useAuthStore.js';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
 import EmailVerificationBanner from '../components/EmailVerificationBanner.jsx';
 import VisitCalendarButtons from '../components/VisitCalendarButtons.jsx';
+import ReceiptModal from '../components/ReceiptModal.jsx';
+import KycCard from '../components/KycCard.jsx';
 
 const VISIT_SLOTS = [
   '09:00 - 09:30',
@@ -45,6 +49,8 @@ export default function OwnerDashboard() {
   const { user, updatePreferences } = useAuthStore();
   const [properties, setProperties] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [tokenBookings, setTokenBookings] = useState([]);
+  const [activeReceipt, setActiveReceipt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [rescheduleId, setRescheduleId] = useState(null);
   const [rescheduleData, setRescheduleData] = useState({
@@ -90,12 +96,14 @@ export default function OwnerDashboard() {
   const loadAll = useCallback(async () => {
     try {
       setLoading(true);
-      const [propRes, visitRes] = await Promise.all([
+      const [propRes, visitRes, payRes] = await Promise.all([
         api.get('/properties/owner/mine'),
         api.get('/visits/mine'),
+        api.get('/payments/mine'),
       ]);
       setProperties(propRes.data.properties || []);
       setBookings(visitRes.data.bookings || []);
+      setTokenBookings(payRes.data.bookings || []);
     } finally {
       setLoading(false);
     }
@@ -537,6 +545,46 @@ export default function OwnerDashboard() {
             ))}
           </div>
         )}
+      </section>
+
+      {tokenBookings.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+            <CreditCard className="h-5 w-5 text-emerald-600" />
+            Paid Bed Token Reservations ({tokenBookings.length})
+          </h2>
+          <div className="space-y-3">
+            {tokenBookings.map((tb) => (
+              <div
+                key={tb._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <p className="font-display text-sm font-bold text-slate-900">
+                    {tb.propertyId?.title} — {tb.tenantId?.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Receipt #{tb.receiptNumber} • {formatCurrency(tb.amountInr)} paid • Move-in: {tb.moveInDate}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveReceipt(tb)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  View Receipt
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <ReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />
+
+      <section className="mt-8">
+        <KycCard title="Owner Identity & Host KYC Verification" />
       </section>
     </div>
   );

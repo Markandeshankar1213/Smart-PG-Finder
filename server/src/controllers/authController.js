@@ -28,6 +28,8 @@ function sanitizeUser(user) {
     preferences: user.preferences,
     savedProperties: user.savedProperties,
     publicKey: user.publicKey || null,
+    kyc: user.kyc || { status: 'none' },
+    blockedUsers: (user.blockedUsers || []).map((id) => id.toString()),
     isActive: user.isActive,
     isEmailVerified: Boolean(user.isEmailVerified),
     authProvider: user.authProvider || 'local',

@@ -58,15 +58,29 @@ export default function Navbar() {
     window.addEventListener('smartpg:unread-refresh', handleWindowRefresh);
 
     const sock = connectSocket();
+    const handleSocketMessageNotification = () => {
+      fetchUnread();
+      if (
+        typeof document !== 'undefined' &&
+        document.hidden &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        new Notification('SmartPG New Encrypted Message', {
+          body: 'You received a new message on SmartPG Finder.',
+          icon: '/app-icon.svg',
+        });
+      }
+    };
     if (sock) {
-      sock.on('chat:notification', fetchUnread);
+      sock.on('chat:notification', handleSocketMessageNotification);
       sock.on('chat:read', handleUnreadUpdate);
     }
 
     return () => {
       window.removeEventListener('smartpg:unread-refresh', handleWindowRefresh);
       if (sock) {
-        sock.off('chat:notification', fetchUnread);
+        sock.off('chat:notification', handleSocketMessageNotification);
         sock.off('chat:read', handleUnreadUpdate);
       }
     };

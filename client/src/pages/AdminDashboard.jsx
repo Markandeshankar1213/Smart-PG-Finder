@@ -18,6 +18,8 @@ export default function AdminDashboard() {
   const [filter, setFilter] = useState('pending');
   const [properties, setProperties] = useState([]);
   const [users, setUsers] = useState([]);
+  const [kycUsers, setKycUsers] = useState([]);
+  const [reports, setReports] = useState([]);
   const [tab, setTab] = useState('queue');
   const [notesMap, setNotesMap] = useState({});
 
@@ -35,13 +37,33 @@ export default function AdminDashboard() {
     setUsers(data.users || []);
   }, []);
 
+  const loadTrustQueues = useCallback(async () => {
+    const [kycRes, reportsRes] = await Promise.all([
+      api.get('/admin/kyc', { params: { status: 'all' } }),
+      api.get('/admin/reports'),
+    ]);
+    setKycUsers(kycRes.data.users || []);
+    setReports(reportsRes.data.reports || []);
+  }, []);
+
   useEffect(() => {
     loadStatsAndQueue();
   }, [loadStatsAndQueue]);
 
   useEffect(() => {
     if (tab === 'users') loadUsers();
-  }, [tab, loadUsers]);
+    if (tab === 'kyc' || tab === 'reports') loadTrustQueues();
+  }, [tab, loadUsers, loadTrustQueues]);
+
+  const handleKycDecision = async (userId, status) => {
+    await api.patch(`/admin/users/${userId}/kyc`, { status });
+    await loadTrustQueues();
+  };
+
+  const handleReportDecision = async (reportId, status) => {
+    await api.patch(`/admin/reports/${reportId}`, { status });
+    await loadTrustQueues();
+  };
 
   const handleVerifyAction = async (propertyId, payload) => {
     await api.patch(`/admin/properties/${propertyId}/verify`, {
@@ -105,6 +127,24 @@ export default function AdminDashboard() {
             }`}
           >
             User Accounts
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('kyc')}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold ${
+              tab === 'kyc' ? 'bg-indigo-600 text-white' : 'text-slate-600'
+            }`}
+          >
+            KYC Approvals
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('reports')}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold ${
+              tab === 'reports' ? 'bg-indigo-600 text-white' : 'text-slate-600'
+            }`}
+          >
+            Safety Reports
           </button>
         </div>
       </div>
@@ -232,6 +272,16 @@ export default function AdminDashboard() {
                       <p className="mt-1 text-xs text-slate-600">
                         Owner: {prop.ownerId?.name} ({prop.ownerId?.email})
                       </p>
+                      {prop.verificationDoc?.url && (
+                        <a
+                          href={resolveImageUrl(prop.verificationDoc.url)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-1 inline-block text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          View Ownership Proof Document →
+                        </a>
+                      )}
                     </div>
                   </div>
 
@@ -353,6 +403,129 @@ export default function AdminDashboard() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {tab === 'kyc' && (
+        <div className="space-y-3">
+          {kycUsers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+              No KYC submissions yet.
+            </div>
+          ) : (
+            kycUsers.map((u) => (
+              <div
+                key={u._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-display text-sm font-bold text-slate-900">{u.name}</p>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                      {u.role}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        u.kyc?.status === 'verified'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : u.kyc?.status === 'rejected'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {u.kyc?.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {u.kyc?.docType}
+                    {u.kyc?.organizationOrCollege ? ` • ${u.kyc.organizationOrCollege}` : ''}
+                    {' • '}
+                    {u.email}
+                  </p>
+                  {u.kyc?.documentUrl && (
+                    <a
+                      href={resolveImageUrl(u.kyc.documentUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block text-xs font-semibold text-indigo-600 hover:underline"
+                    >
+                      Inspect Uploaded ID Proof →
+                    </a>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleKycDecision(u._id, 'verified')}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Approve KYC
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleKycDecision(u._id, 'rejected')}
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="space-y-3">
+          {reports.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+              No safety reports submitted.
+            </div>
+          ) : (
+            reports.map((r) => (
+              <div
+                key={r._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-rose-700">
+                      {r.targetType}
+                    </span>
+                    <span className="text-xs font-bold text-slate-900">{r.reason}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                      {r.status}
+                    </span>
+                  </div>
+                  {r.details && <p className="mt-1 text-xs text-slate-600">{r.details}</p>}
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Reported by: {r.reporterId?.name} ({r.reporterId?.email})
+                    {r.targetUserId ? ` • Target User: ${r.targetUserId.name}` : ''}
+                    {r.targetPropertyId ? ` • Property: ${r.targetPropertyId.title}` : ''}
+                  </p>
+                </div>
+                {r.status === 'open' && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleReportDecision(r._id, 'resolved')}
+                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Resolve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReportDecision(r._id, 'dismissed')}
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
         </div>
       )}
     </div>

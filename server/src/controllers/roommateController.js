@@ -41,13 +41,14 @@ export async function listRoommatePosts(req, res, next) {
     }
 
     const posts = await RoommatePost.find(query)
-      .populate('userId', 'name')
+      .populate('userId', 'name kyc.status blockedUsers')
       .populate('preferredPropertyId', 'title city locality rentMonthly images')
       .sort({ updatedAt: -1 })
       .lean();
 
     const viewerId = req.user?._id?.toString() || null;
     const viewerTags = req.user?.preferences?.lifestyleTags || [];
+    const viewerBlocked = new Set((req.user?.blockedUsers || []).map((id) => id.toString()));
 
     const requestByPeer = new Map();
     if (viewerId) {
@@ -74,14 +75,27 @@ export async function listRoommatePosts(req, res, next) {
     }
 
     const enriched = posts
-      .filter((p) => Boolean(p.userId))
+      .filter((p) => {
+        if (!p.userId) return false;
+        const postOwnerId = p.userId._id.toString();
+        if (viewerId && viewerBlocked.has(postOwnerId)) return false;
+        const authorBlocked = (p.userId.blockedUsers || []).some((id) => id.toString() === viewerId);
+        if (viewerId && authorBlocked) return false;
+        return true;
+      })
       .map((post) => {
         const postOwnerId = post.userId._id.toString();
         const { matchScore, sharedTags } = computeRoommateMatch(viewerTags, post.lifestyleTags);
         const conn = requestByPeer.get(postOwnerId);
+        const safeUser = {
+          _id: post.userId._id,
+          name: post.userId.name,
+          kycVerified: post.userId.kyc?.status === 'verified',
+        };
 
         return {
           ...post,
+          userId: safeUser,
           isOwnPost: Boolean(viewerId && postOwnerId === viewerId),
           matchScore,
           sharedTags,
@@ -213,6 +227,18 @@ export async function sendRoommateRequest(req, res, next) {
 
     if (post.userId.toString() === req.user._id.toString()) {
       return res.status(400).json({ message: 'You cannot send a request to your own post.' });
+    }
+
+    const { User } = await import('../models/User.js');
+    const recipient = await User.findById(post.userId).select('blockedUsers');
+    const viewerBlockedRecipient = (req.user.blockedUsers || []).some(
+      (id) => id.toString() === post.userId.toString()
+    );
+    const recipientBlockedViewer = (recipient?.blockedUsers || []).some(
+      (id) => id.toString() === req.user._id.toString()
+    );
+    if (viewerBlockedRecipient || recipientBlockedViewer) {
+      return res.status(403).json({ message: 'Cannot send request because one user blocked the other.' });
     }
 
     const [existingOutgoing, existingIncoming] = await Promise.all([

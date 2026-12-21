@@ -49,6 +49,7 @@ export default function OwnerAddPropertyPage() {
     imageUrlFallback: '',
   });
   const [files, setFiles] = useState([]);
+  const [docFile, setDocFile] = useState(null);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -130,6 +131,9 @@ export default function OwnerAddPropertyPage() {
       }
       for (const file of files) {
         fd.append('images', file);
+      }
+      if (docFile) {
+        fd.append('verificationDoc', docFile);
       }
 
       if (isEditMode) {
@@ -556,6 +560,23 @@ export default function OwnerAddPropertyPage() {
                 placeholder="https://images.unsplash.com/..."
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Ownership / Electricity Bill / Registration Proof (optional, speeds up Admin KYC)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                className="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
+              />
+              {docFile && (
+                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                  Selected proof: {docFile.name}
+                </p>
+              )}
             </div>
 
             <div className="rounded-xl bg-indigo-50 p-4 text-xs text-indigo-900">

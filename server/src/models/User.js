@@ -105,6 +105,25 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    kyc: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'verified', 'rejected'],
+        default: 'none',
+      },
+      docType: { type: String, trim: true, default: '' },
+      organizationOrCollege: { type: String, trim: true, default: '' },
+      documentUrl: { type: String, trim: true, default: '' },
+      documentPublicId: { type: String, trim: true, default: '' },
+      reviewedNotes: { type: String, trim: true, default: '' },
+      submittedAt: { type: Date, default: null },
+    },
+    blockedUsers: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     isActive: {
       type: Boolean,
       default: true,

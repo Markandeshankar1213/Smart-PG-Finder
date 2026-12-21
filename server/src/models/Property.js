@@ -136,6 +136,11 @@ const propertySchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    verificationDoc: {
+      url: { type: String, default: '' },
+      publicId: { type: String, default: '' },
+      docType: { type: String, default: '' },
+    },
     isFlagged: {
       type: Boolean,
       default: false,
