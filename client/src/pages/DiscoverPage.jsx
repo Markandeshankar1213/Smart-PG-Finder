@@ -297,18 +297,20 @@ export default function DiscoverPage() {
           >
           {/* City */}
           <div className="md:col-span-2">
-            <select
+            <input
+              type="text"
+              list="discover-city-options"
               value={filters.city}
               onChange={(e) => setFilters((p) => ({ ...p, city: e.target.value }))}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            >
-              <option value="">All Cities</option>
+              placeholder="All Cities (type any)..."
+              aria-label="Filter by city"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            />
+            <datalist id="discover-city-options">
               {dbCities.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+                <option key={c} value={c} />
               ))}
-            </select>
+            </datalist>
           </div>
 
           {/* Type */}

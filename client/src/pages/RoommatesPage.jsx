@@ -68,7 +68,7 @@ export default function RoommatesPage() {
 
   // My Roommate Card form state
   const [form, setForm] = useState({
-    city: user?.preferences?.preferredCity || 'Bengaluru',
+    city: user?.preferences?.preferredCity || '',
     locality: '',
     budgetMax: user?.preferences?.maxBudget || 15000,
     genderPreference: user?.preferences?.genderPreference || 'Any',
@@ -371,6 +371,15 @@ export default function RoommatesPage() {
         </div>
       )}
 
+      {/* Shared City Datalist for Browse & My Card */}
+      <datalist id="roommate-city-suggestions">
+        {Array.from(
+          new Set([...CITIES, ...posts.map((p) => p.city).filter(Boolean)])
+        ).map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+
       {/* TAB 1: BROWSE ROOMMATES */}
       {activeTab === 'browse' && (
         <div className="mt-5 space-y-5">
@@ -388,18 +397,17 @@ export default function RoommatesPage() {
                 />
               </div>
 
-              <select
-                value={filters.city}
-                onChange={(e) => setFilters((p) => ({ ...p, city: e.target.value }))}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-              >
-                <option value="">All Cities</option>
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <input
+                  type="text"
+                  list="roommate-city-suggestions"
+                  value={filters.city}
+                  onChange={(e) => setFilters((p) => ({ ...p, city: e.target.value }))}
+                  placeholder="All Cities (type any city)..."
+                  aria-label="Filter roommates by city"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 placeholder:text-slate-500 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
 
               <select
                 value={filters.genderPreference}
@@ -934,18 +942,15 @@ export default function RoommatesPage() {
               <label className="block text-xs font-semibold text-slate-700">
                 Preferred City *
               </label>
-              <select
+              <input
+                type="text"
                 required
+                list="roommate-city-suggestions"
                 value={form.city}
                 onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-              >
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                placeholder="e.g. Bilaspur, Bengaluru, Pune"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
             </div>
 
             <div>

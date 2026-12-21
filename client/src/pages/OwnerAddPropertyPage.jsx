@@ -31,7 +31,7 @@ export default function OwnerAddPropertyPage() {
   const [form, setForm] = useState({
     title: '',
     description: '',
-    city: 'Bengaluru',
+    city: '',
     locality: '',
     address: '',
     landmark: '',
@@ -247,18 +247,21 @@ export default function OwnerAddPropertyPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">City</label>
-                <select
+                <label className="block text-xs font-semibold text-slate-700">City *</label>
+                <input
+                  type="text"
+                  required
+                  list="owner-city-suggestions"
                   value={form.city}
                   onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm"
-                >
+                  placeholder="e.g. Bilaspur, Bengaluru, Pune"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+                <datalist id="owner-city-suggestions">
                   {CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
+                    <option key={c} value={c} />
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 

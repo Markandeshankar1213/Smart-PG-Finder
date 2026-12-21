@@ -389,20 +389,21 @@ export default function TenantDashboard() {
               <label className="block text-xs font-semibold text-slate-700">
                 Preferred City
               </label>
-              <select
+              <input
+                type="text"
+                list="tenant-city-suggestions"
                 value={prefs.preferredCity}
                 onChange={(e) =>
                   setPrefs((p) => ({ ...p, preferredCity: e.target.value }))
                 }
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-              >
-                <option value="">Any City</option>
+                placeholder="Any City (e.g. Bilaspur, Pune)"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+              <datalist id="tenant-city-suggestions">
                 {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+                  <option key={c} value={c} />
                 ))}
-              </select>
+              </datalist>
             </div>
 
             <div>
