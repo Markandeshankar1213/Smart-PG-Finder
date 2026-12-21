@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import L from 'leaflet';
 import {
@@ -6,11 +6,11 @@ import {
   MapContainer,
   Marker,
   Popup,
-  TileLayer,
   useMap,
   useMapEvents,
 } from 'react-leaflet';
 import { formatCurrency, handleImageError, resolveImageUrl } from '../constants/options.js';
+import { MapBaseTiles, MapLayerToggle } from './MapBaseLayers.jsx';
 
 function createPriceIcon(rentMonthly, isHighlighted) {
   const shortRent =
@@ -97,10 +97,12 @@ export default function PropertyMap({
   pinDropMode,
   onMapPinDrop,
 }) {
+  const [mapMode, setMapMode] = useState('street');
   const defaultCenter = [12.9352, 77.6245];
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+      <MapLayerToggle mode={mapMode} onChange={setMapMode} />
       {pinDropMode && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-[400] -translate-x-1/2 rounded-full bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white shadow-lg">
           Click anywhere on the map to set your search landmark pin
@@ -112,10 +114,7 @@ export default function PropertyMap({
         zoom={12}
         className={`h-full w-full ${pinDropMode ? 'cursor-crosshair' : ''}`}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <MapBaseTiles mode={mapMode} />
 
         <MapViewportController
           center={defaultCenter}

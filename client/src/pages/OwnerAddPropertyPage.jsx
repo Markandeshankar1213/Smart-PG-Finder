@@ -9,7 +9,7 @@ import {
   MapPin,
   Search,
 } from 'lucide-react';
-import { api, geocodeLandmark } from '../services/api.js';
+import { api, geocodeLandmark, reverseGeocode } from '../services/api.js';
 import {
   AMENITIES,
   CITIES,
@@ -127,6 +127,47 @@ export default function OwnerAddPropertyPage() {
     } catch {
       // Optional postal lookup fallback silently ignored
     }
+  };
+
+  const handleDetectCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setMapStatus('Location access is not supported on this browser.');
+      return;
+    }
+    setLocatingMap(true);
+    setMapStatus('Detecting your current location...');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setForm((p) => ({ ...p, latitude: lat, longitude: lng }));
+        try {
+          const info = await reverseGeocode(lat, lng);
+          setForm((p) => ({
+            ...p,
+            locality: p.locality || info.locality || '',
+            city: p.city || info.city || '',
+            district: p.district || info.district || '',
+            state: p.state || info.state || '',
+            pincode: p.pincode || info.pincode || '',
+          }));
+          setMapStatus(
+            info.label
+              ? `Current location detected: ${info.label}`
+              : 'Pinned to your current GPS location.'
+          );
+        } catch {
+          setMapStatus('Pinned to your current GPS location.');
+        } finally {
+          setLocatingMap(false);
+        }
+      },
+      () => {
+        setLocatingMap(false);
+        setMapStatus('Location permission denied — search your area or click directly on the map.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   useEffect(() => {
@@ -581,9 +622,18 @@ export default function OwnerAddPropertyPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <MapPin className="h-4 w-4 text-indigo-600" />
-                Click anywhere or drag the blue pin to mark exact PG coordinates
+                Use your current location or tap/drag the pin on the map
               </p>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={locatingMap}
+                  onClick={handleDetectCurrentLocation}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  Use Current Location
+                </button>
                 <button
                   type="button"
                   disabled={locatingMap}
@@ -598,37 +648,9 @@ export default function OwnerAddPropertyPage() {
                       form.city,
                     ])
                   }
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
                 >
-                  {locatingMap ? 'Locating...' : 'Auto-Locate Address'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!navigator.geolocation) {
-                      setMapStatus('GPS not supported on this browser.');
-                      return;
-                    }
-                    setMapStatus('Detecting your current GPS location...');
-                    navigator.geolocation.getCurrentPosition(
-                      (pos) => {
-                        setForm((p) => ({
-                          ...p,
-                          latitude: Number(pos.coords.latitude.toFixed(6)),
-                          longitude: Number(pos.coords.longitude.toFixed(6)),
-                        }));
-                        setMapStatus('Map pinned to your real-time GPS location.');
-                      },
-                      () => {
-                        setMapStatus('Location permission denied — use map search or click the map.');
-                      },
-                      { enableHighAccuracy: true, timeout: 8000 }
-                    );
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                >
-                  <Crosshair className="h-3 w-3" />
-                  Use My GPS
+                  {locatingMap ? 'Locating...' : 'Locate from Address'}
                 </button>
               </div>
             </div>
@@ -703,41 +725,11 @@ export default function OwnerAddPropertyPage() {
             <MapPinPicker
               latitude={form.latitude}
               longitude={form.longitude}
-              onChange={(lat, lng) =>
-                setForm((p) => ({ ...p, latitude: lat, longitude: lng }))
-              }
+              onChange={(lat, lng) => {
+                setForm((p) => ({ ...p, latitude: lat, longitude: lng }));
+                setMapStatus('Pin updated on map.');
+              }}
             />
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Latitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.latitude}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, latitude: Number(e.target.value) }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Longitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.longitude}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, longitude: Number(e.target.value) }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
           </div>
         )}
 

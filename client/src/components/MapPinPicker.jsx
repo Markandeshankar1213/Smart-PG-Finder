@@ -1,16 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import L from 'leaflet';
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, useMap, useMapEvents } from 'react-leaflet';
+import { MapBaseTiles, MapLayerToggle } from './MapBaseLayers.jsx';
 
 const markerIcon = L.divIcon({
-  className: 'custom-price-marker',
-  html: `<div style="
-    width:22px;height:22px;border-radius:9999px;
-    background:#4f46e5;border:3px solid #fff;
-    box-shadow:0 3px 10px rgba(0,0,0,0.35);
-  "></div>`,
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
+  className: 'custom-pin-marker',
+  html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
+    <div style="position:absolute;width:28px;height:28px;border-radius:9999px;background:rgba(79,70,229,0.28);"></div>
+    <div style="width:16px;height:16px;border-radius:9999px;background:#4f46e5;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.4);"></div>
+  </div>`,
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
 });
 
 function ClickPicker({ onChange }) {
@@ -34,21 +34,21 @@ function MapViewSync({ lat, lng }) {
 }
 
 export default function MapPinPicker({ latitude, longitude, onChange }) {
+  const [mapMode, setMapMode] = useState('street');
   const lat = Number(latitude) || 12.9352;
   const lng = Number(longitude) || 77.6245;
 
   return (
-    <div className="h-72 w-full overflow-hidden rounded-xl border border-slate-200">
-      <MapContainer center={[lat, lng]} zoom={13} className="h-full w-full cursor-crosshair">
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+    <div className="relative h-72 w-full overflow-hidden rounded-xl border border-slate-200">
+      <MapLayerToggle mode={mapMode} onChange={setMapMode} />
+      <MapContainer center={[lat, lng]} zoom={14} className="h-full w-full cursor-crosshair">
+        <MapBaseTiles mode={mapMode} />
         <MapViewSync lat={lat} lng={lng} />
         <ClickPicker onChange={onChange} />
         <Marker
           position={[lat, lng]}
           icon={markerIcon}
+          zIndexOffset={1000}
           draggable
           eventHandlers={{
             dragend(e) {
