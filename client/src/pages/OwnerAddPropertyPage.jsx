@@ -35,6 +35,9 @@ export default function OwnerAddPropertyPage() {
     description: '',
     city: '',
     locality: '',
+    district: '',
+    state: '',
+    pincode: '',
     address: '',
     landmark: '',
     type: 'PG',
@@ -89,17 +92,42 @@ export default function OwnerAddPropertyPage() {
     if (
       step === 2 &&
       !isEditMode &&
-      form.city.trim() &&
+      (form.city.trim() || form.pincode.trim()) &&
       form.latitude === 12.9352 &&
       form.longitude === 77.6245
     ) {
       locateBestQuery([
-        [form.locality, form.city].filter(Boolean).join(', '),
+        [form.locality, form.city, form.district, form.state, form.pincode]
+          .filter(Boolean)
+          .join(', '),
+        [form.city, form.district, form.state].filter(Boolean).join(', '),
+        form.pincode,
         form.city,
       ]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
+
+  const handlePincodeLookup = async (rawPin) => {
+    const cleanPin = rawPin.replace(/\D/g, '').slice(0, 6);
+    setForm((p) => ({ ...p, pincode: cleanPin }));
+    if (cleanPin.length !== 6) return;
+    try {
+      const res = await fetch(`https://api.postalpincode.in/pincode/${cleanPin}`);
+      const data = await res.json();
+      const po = data?.[0]?.PostOffice?.[0];
+      if (po) {
+        setForm((p) => ({
+          ...p,
+          district: p.district || po.District || '',
+          state: p.state || po.State || '',
+          city: p.city || po.Division || po.District || '',
+        }));
+      }
+    } catch {
+      // Optional postal lookup fallback silently ignored
+    }
+  };
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -111,8 +139,11 @@ export default function OwnerAddPropertyPage() {
         setForm({
           title: p.title || '',
           description: p.description || '',
-          city: p.city || 'Bengaluru',
+          city: p.city || '',
           locality: p.locality || '',
+          district: p.district || '',
+          state: p.state || '',
+          pincode: p.pincode || '',
           address: p.address || '',
           landmark: p.landmark || '',
           type: p.type || 'PG',
@@ -155,6 +186,9 @@ export default function OwnerAddPropertyPage() {
       fd.append('description', form.description);
       fd.append('city', form.city);
       fd.append('locality', form.locality);
+      fd.append('district', form.district);
+      fd.append('state', form.state);
+      fd.append('pincode', form.pincode);
       fd.append('address', form.address);
       fd.append('landmark', form.landmark);
       fd.append('type', form.type);
@@ -342,6 +376,47 @@ export default function OwnerAddPropertyPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  PIN Code (6 digits)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={form.pincode}
+                  onChange={(e) => handlePincodeLookup(e.target.value)}
+                  placeholder="e.g. 495001"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  District
+                </label>
+                <input
+                  type="text"
+                  value={form.district}
+                  onChange={(e) => setForm((p) => ({ ...p, district: e.target.value }))}
+                  placeholder="e.g. Bilaspur"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  State
+                </label>
+                <input
+                  type="text"
+                  value={form.state}
+                  onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
+                  placeholder="e.g. Chhattisgarh"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-slate-700">
                 Full Street Address *
@@ -514,8 +589,12 @@ export default function OwnerAddPropertyPage() {
                   disabled={locatingMap}
                   onClick={() =>
                     locateBestQuery([
-                      [form.landmark, form.locality, form.city].filter(Boolean).join(', '),
-                      [form.locality, form.city].filter(Boolean).join(', '),
+                      [form.landmark, form.locality, form.city, form.district, form.state, form.pincode]
+                        .filter(Boolean)
+                        .join(', '),
+                      [form.locality, form.city, form.state].filter(Boolean).join(', '),
+                      [form.city, form.district, form.state].filter(Boolean).join(', '),
+                      form.pincode,
                       form.city,
                     ])
                   }

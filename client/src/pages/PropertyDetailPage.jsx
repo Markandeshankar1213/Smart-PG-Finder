@@ -492,9 +492,22 @@ export default function PropertyDetailPage() {
               {property.title}
             </h1>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
-              <MapPin className="h-4 w-4 text-indigo-600" />
-              {property.address}
-              {property.landmark ? ` (Near ${property.landmark})` : ''}
+              <MapPin className="h-4 w-4 shrink-0 text-indigo-600" />
+              <span>
+                {[
+                  property.address,
+                  property.locality,
+                  property.city,
+                  property.district && property.district !== property.city
+                    ? `${property.district} Dist.`
+                    : '',
+                  property.state,
+                  property.pincode ? `- ${property.pincode}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                {property.landmark ? ` (Near ${property.landmark})` : ''}
+              </span>
             </p>
 
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-3 sm:p-4">

@@ -46,6 +46,22 @@ const propertySchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    district: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    state: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    pincode: {
+      type: String,
+      trim: true,
+      maxlength: 10,
+      default: '',
+    },
     address: {
       type: String,
       required: [true, 'Address is required'],
