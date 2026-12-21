@@ -12,6 +12,7 @@ import reviewRoutes from './routes/reviewRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import alertRoutes from './routes/alertRoutes.js';
+import roommateRoutes from './routes/roommateRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -80,6 +81,7 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/roommates', roommateRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'API route not found' });

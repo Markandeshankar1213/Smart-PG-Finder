@@ -7,6 +7,7 @@ import {
   Send,
   Sparkles,
   User,
+  Users,
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuthStore } from '../store/useAuthStore.js';
@@ -278,9 +279,17 @@ export default function MessagesPage() {
 
   const activePeer = getCounterparty(activeConvo);
   const isTenant = activeConvo?.tenantId?._id === myUserId;
+  const isRoommateChat = activeConvo?.contextType === 'roommate' || !activeConvo?.propertyId;
   const propertyTitle = activeConvo?.propertyId?.title || 'this property';
   const quickSuggestions = activeConvo
-    ? isTenant
+    ? isRoommateChat
+      ? [
+          'Hey! Saw your roommate profile — are you still looking?',
+          'Which locality and move-in date are you targeting?',
+          'Would you be open to visiting a PG or shared flat together this week?',
+          'What monthly rent split works best for you?',
+        ]
+      : isTenant
       ? [
           `Hi! Is a bed still available at ${propertyTitle}?`,
           'What is included in the monthly rent (food, Wi-Fi, electricity)?',
@@ -352,12 +361,18 @@ export default function MessagesPage() {
                       isActive ? 'bg-indigo-50/80' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <img
-                      src={resolveImageUrl(convo.propertyId?.images?.[0]?.url)}
-                      alt=""
-                      onError={handleImageError}
-                      className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                    />
+                    {convo.contextType === 'roommate' || !convo.propertyId ? (
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                        <Users className="h-5 w-5" />
+                      </div>
+                    ) : (
+                      <img
+                        src={resolveImageUrl(convo.propertyId?.images?.[0]?.url)}
+                        alt=""
+                        onError={handleImageError}
+                        className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-bold text-slate-900">
@@ -370,7 +385,11 @@ export default function MessagesPage() {
                         )}
                       </div>
                       <p className="truncate text-xs text-slate-500">
-                        {convo.propertyId?.title}
+                        {convo.contextType === 'roommate'
+                          ? convo.propertyId?.title
+                            ? `Roommate Match • ${convo.propertyId.title}`
+                            : 'Roommate Match'
+                          : convo.propertyId?.title}
                       </p>
                     </div>
                   </button>
@@ -417,13 +436,20 @@ export default function MessagesPage() {
                         {activePeer?.role}
                       </span>
                     </p>
-                    <Link
-                      to={`/properties/${activeConvo.propertyId?._id}`}
-                      className="block truncate text-xs font-medium text-indigo-600 hover:underline"
-                    >
-                      {activeConvo.propertyId?.title} •{' '}
-                      {formatCurrency(activeConvo.propertyId?.rentMonthly)}/mo
-                    </Link>
+                    {activeConvo.propertyId?._id ? (
+                      <Link
+                        to={`/properties/${activeConvo.propertyId?._id}`}
+                        className="block truncate text-xs font-medium text-indigo-600 hover:underline"
+                      >
+                        {activeConvo.contextType === 'roommate' ? 'Roommate Match • ' : ''}
+                        {activeConvo.propertyId?.title} •{' '}
+                        {formatCurrency(activeConvo.propertyId?.rentMonthly)}/mo
+                      </Link>
+                    ) : (
+                      <p className="truncate text-xs font-medium text-indigo-600">
+                        Roommate Match • E2EE Private Chat
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

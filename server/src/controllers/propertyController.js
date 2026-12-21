@@ -6,6 +6,7 @@ import { BedAlert } from '../models/BedAlert.js';
 import { storeUploadedImages } from '../services/uploadService.js';
 import { fetchNearbyEssentials } from '../services/nearbyService.js';
 import { notifyMatchingBedAlerts } from '../services/bedAlertService.js';
+import { computePropertyCompatibility as computeCompatibility } from '../utils/compatibility.js';
 
 function parseArrayField(val) {
   if (!val) return [];
@@ -23,12 +24,6 @@ function parseArrayField(val) {
       .filter(Boolean);
   }
   return [];
-}
-
-function computeCompatibility(propertyTags = [], userTags = []) {
-  if (!userTags.length || !propertyTags.length) return null;
-  const matched = userTags.filter((tag) => propertyTags.includes(tag));
-  return Math.round((matched.length / userTags.length) * 100);
 }
 
 export async function getDiscoveryMeta(_req, res, next) {

@@ -11,6 +11,8 @@ import { Review } from './models/Review.js';
 import { Conversation } from './models/Conversation.js';
 import { Message } from './models/Message.js';
 import { BedAlert } from './models/BedAlert.js';
+import { RoommatePost } from './models/RoommatePost.js';
+import { RoommateRequest } from './models/RoommateRequest.js';
 
 dotenv.config();
 
@@ -27,6 +29,8 @@ async function startServer() {
     Conversation.syncIndexes(),
     Message.syncIndexes(),
     BedAlert.syncIndexes(),
+    RoommatePost.syncIndexes(),
+    RoommateRequest.syncIndexes(),
   ]);
 
   if (process.env.AUTO_SEED === 'true') {

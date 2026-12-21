@@ -14,6 +14,7 @@ import OwnerDashboard from './pages/OwnerDashboard.jsx';
 import OwnerAddPropertyPage from './pages/OwnerAddPropertyPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import MessagesPage from './pages/MessagesPage.jsx';
+import RoommatesPage from './pages/RoommatesPage.jsx';
 
 export default function App() {
   const fetchMe = useAuthStore((s) => s.fetchMe);
@@ -30,6 +31,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/discover" element={<DiscoverPage />} />
+            <Route path="/roommates" element={<RoommatesPage />} />
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

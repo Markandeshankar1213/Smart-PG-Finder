@@ -11,6 +11,7 @@ import {
   PlusCircle,
   ShieldCheck,
   UserCircle2,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -118,6 +119,11 @@ export default function Navbar() {
           <NavLink to="/discover" className={navClass}>
             <Compass className="h-4 w-4" />
             <span>Browse Stays</span>
+          </NavLink>
+
+          <NavLink to="/roommates" className={navClass}>
+            <Users className="h-4 w-4" />
+            <span>Roommates</span>
           </NavLink>
 
           {user?.role === 'tenant' && (
@@ -251,6 +257,11 @@ export default function Navbar() {
             <NavLink to="/discover" className={mobileNavClass}>
               <span className="inline-flex items-center gap-2.5">
                 <Compass className="h-4 w-4" /> Browse Stays
+              </span>
+            </NavLink>
+            <NavLink to="/roommates" className={mobileNavClass}>
+              <span className="inline-flex items-center gap-2.5">
+                <Users className="h-4 w-4" /> Roommates
               </span>
             </NavLink>
 

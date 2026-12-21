@@ -763,3 +763,154 @@ test('Bed availability alerts notify subscribers on 0 -> 1+ beds and on admin ap
     .set('Authorization', `Bearer ${tenantToken}`);
   assert.equal(deleteAlertRes.status, 200);
 });
+
+test('Roommate matchmaking computes compatibility, prevents duplicates, and unlocks E2EE chat on accept', async () => {
+  const { webcrypto } = await import('node:crypto');
+  const subtle = webcrypto.subtle;
+
+  const [t1Login, t2Login] = await Promise.all([
+    request(app).post('/api/auth/login').send({ email: 'tenant@smartpg.in', password: 'Demo@123' }),
+    request(app).post('/api/auth/login').send({ email: 'kabir@smartpg.in', password: 'Demo@123' }),
+  ]);
+
+  const t1Token = t1Login.body.token;
+  const t2Token = t2Login.body.token;
+
+  // Ensure tenant preferences have lifestyle tags for compatibility calculation
+  await request(app)
+    .put('/api/auth/preferences')
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({
+      lifestyleTags: ['non-smoker', 'quiet-study', 'early-riser'],
+      preferredCity: 'Bengaluru',
+      maxBudget: 15000,
+    });
+
+  // Both tenants publish roommate cards
+  const [post1Res, post2Res] = await Promise.all([
+    request(app)
+      .put('/api/roommates/mine')
+      .set('Authorization', `Bearer ${t1Token}`)
+      .send({
+        city: 'Bengaluru',
+        locality: 'Koramangala',
+        budgetMax: 15000,
+        genderPreference: 'Co-ed',
+        moveInDate: 'Immediate',
+        occupation: 'Data Analyst',
+        lifestyleTags: ['non-smoker', 'quiet-study', 'early-riser'],
+        bio: 'Quiet weekday routine, looking to share a 2BHK or twin PG.',
+      }),
+    request(app)
+      .put('/api/roommates/mine')
+      .set('Authorization', `Bearer ${t2Token}`)
+      .send({
+        city: 'Bengaluru',
+        locality: 'BTM Layout',
+        budgetMax: 14000,
+        genderPreference: 'Boys',
+        moveInDate: 'Next Month',
+        occupation: 'Backend Engineer',
+        lifestyleTags: ['non-smoker', 'quiet-study'],
+        bio: 'Clean, non-smoker developer working nearby.',
+      }),
+  ]);
+  assert.equal(post1Res.status, 200);
+  assert.equal(post2Res.status, 200);
+  const kabirPostId = post2Res.body.post._id;
+
+  // Browse roommates as t1: verifies matchScore & no phone/email leak
+  const listRes = await request(app)
+    .get('/api/roommates?city=Bengaluru&maxBudget=15000')
+    .set('Authorization', `Bearer ${t1Token}`);
+  assert.equal(listRes.status, 200);
+  const kabirCard = listRes.body.posts.find((p) => p._id === kabirPostId);
+  assert.ok(kabirCard);
+  assert.equal(kabirCard.matchScore, 67);
+  assert.equal(kabirCard.userId.email, undefined);
+  assert.equal(kabirCard.userId.phone, undefined);
+
+  // t1 cannot send request to own card
+  const selfReqRes = await request(app)
+    .post(`/api/roommates/${post1Res.body.post._id}/request`)
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({ message: 'Self test' });
+  assert.equal(selfReqRes.status, 400);
+
+  // t1 sends roommate request to t2
+  const sendReqRes = await request(app)
+    .post(`/api/roommates/${kabirPostId}/request`)
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({ message: 'Hey Kabir, interested in splitting a 2BHK in Koramangala!' });
+  assert.equal(sendReqRes.status, 201);
+  const requestId = sendReqRes.body.request._id;
+
+  // Duplicate request is blocked
+  const dupReqRes = await request(app)
+    .post(`/api/roommates/${kabirPostId}/request`)
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({ message: 'Duplicate' });
+  assert.equal(dupReqRes.status, 400);
+
+  // t2 checks incoming requests and accepts
+  const mineRes = await request(app)
+    .get('/api/roommates/mine')
+    .set('Authorization', `Bearer ${t2Token}`);
+  assert.equal(mineRes.status, 200);
+  assert.ok(mineRes.body.incomingRequests.some((r) => r._id === requestId));
+
+  const acceptRes = await request(app)
+    .patch(`/api/roommates/requests/${requestId}`)
+    .set('Authorization', `Bearer ${t2Token}`)
+    .send({ status: 'accepted' });
+  assert.equal(acceptRes.status, 200);
+  assert.ok(acceptRes.body.conversationId);
+  const convoId = acceptRes.body.conversationId;
+
+  // Both tenants publish ECDH public keys and exchange encrypted message in roommate chat
+  const [k1, k2] = await Promise.all([
+    subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']),
+    subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']),
+  ]);
+  const [pub1, pub2] = await Promise.all([
+    subtle.exportKey('jwk', k1.publicKey),
+    subtle.exportKey('jwk', k2.publicKey),
+  ]);
+  await Promise.all([
+    request(app).put('/api/chat/keys').set('Authorization', `Bearer ${t1Token}`).send({ publicKey: pub1 }),
+    request(app).put('/api/chat/keys').set('Authorization', `Bearer ${t2Token}`).send({ publicKey: pub2 }),
+  ]);
+
+  const aesKey = await subtle.deriveKey(
+    { name: 'ECDH', public: k2.publicKey },
+    k1.privateKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const iv = webcrypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    new TextEncoder().encode('Let us visit a PG together this Saturday!')
+  );
+
+  const msgRes = await request(app)
+    .post(`/api/chat/conversations/${convoId}/messages`)
+    .set('Authorization', `Bearer ${t1Token}`)
+    .send({
+      ciphertext: Buffer.from(encrypted).toString('base64'),
+      iv: Buffer.from(iv).toString('base64'),
+      senderPublicKey: pub1,
+      recipientPublicKey: pub2,
+    });
+  assert.equal(msgRes.status, 201);
+
+  const convosRes = await request(app)
+    .get('/api/chat/conversations')
+    .set('Authorization', `Bearer ${t2Token}`);
+  assert.equal(convosRes.status, 200);
+  const roommateConvo = convosRes.body.conversations.find((c) => c._id === convoId);
+  assert.ok(roommateConvo);
+  assert.equal(roommateConvo.contextType, 'roommate');
+});
