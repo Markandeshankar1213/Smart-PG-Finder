@@ -4,8 +4,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Crosshair,
   ImagePlus,
   MapPin,
+  Search,
 } from 'lucide-react';
 import { api, geocodeLandmark } from '../services/api.js';
 import {
@@ -50,6 +52,54 @@ export default function OwnerAddPropertyPage() {
   });
   const [files, setFiles] = useState([]);
   const [docFile, setDocFile] = useState(null);
+  const [mapQuery, setMapQuery] = useState('');
+  const [mapMatches, setMapMatches] = useState([]);
+  const [locatingMap, setLocatingMap] = useState(false);
+  const [mapStatus, setMapStatus] = useState('');
+
+  const locateBestQuery = async (candidates) => {
+    setLocatingMap(true);
+    setMapStatus('');
+    try {
+      for (const q of candidates) {
+        if (!q?.trim()) continue;
+        const matches = await geocodeLandmark(q.trim());
+        if (matches.length > 0) {
+          setMapMatches(matches);
+          setForm((p) => ({
+            ...p,
+            latitude: Number(matches[0].lat.toFixed(6)),
+            longitude: Number(matches[0].lng.toFixed(6)),
+          }));
+          setMapStatus(`Map centered on: ${matches[0].label}`);
+          return true;
+        }
+      }
+      setMapStatus('Exact place not found in OpenStreetMap — drag the pin or click the map directly.');
+      return false;
+    } catch {
+      setMapStatus('Could not reach map search right now — click or drag the pin on the map.');
+      return false;
+    } finally {
+      setLocatingMap(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      step === 2 &&
+      !isEditMode &&
+      form.city.trim() &&
+      form.latitude === 12.9352 &&
+      form.longitude === 77.6245
+    ) {
+      locateBestQuery([
+        [form.locality, form.city].filter(Boolean).join(', '),
+        form.city,
+      ]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -456,33 +506,120 @@ export default function OwnerAddPropertyPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <MapPin className="h-4 w-4 text-indigo-600" />
-                Click anywhere on the map to pin exact GeoJSON coordinates
+                Click anywhere or drag the blue pin to mark exact PG coordinates
               </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={locatingMap}
+                  onClick={() =>
+                    locateBestQuery([
+                      [form.landmark, form.locality, form.city].filter(Boolean).join(', '),
+                      [form.locality, form.city].filter(Boolean).join(', '),
+                      form.city,
+                    ])
+                  }
+                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                >
+                  {locatingMap ? 'Locating...' : 'Auto-Locate Address'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!navigator.geolocation) {
+                      setMapStatus('GPS not supported on this browser.');
+                      return;
+                    }
+                    setMapStatus('Detecting your current GPS location...');
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        setForm((p) => ({
+                          ...p,
+                          latitude: Number(pos.coords.latitude.toFixed(6)),
+                          longitude: Number(pos.coords.longitude.toFixed(6)),
+                        }));
+                        setMapStatus('Map pinned to your real-time GPS location.');
+                      },
+                      () => {
+                        setMapStatus('Location permission denied — use map search or click the map.');
+                      },
+                      { enableHighAccuracy: true, timeout: 8000 }
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Crosshair className="h-3 w-3" />
+                  Use My GPS
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={mapQuery}
+                  onChange={(e) => setMapQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      locateBestQuery([
+                        form.city && !mapQuery.toLowerCase().includes(form.city.toLowerCase())
+                          ? `${mapQuery}, ${form.city}`
+                          : mapQuery,
+                        mapQuery,
+                      ]);
+                    }
+                  }}
+                  placeholder={`Search area, chowk, or landmark (e.g. Nehru Nagar, ${form.city || 'Bilaspur'})...`}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
               <button
                 type="button"
-                onClick={async () => {
-                  const query = [form.landmark, form.locality, form.city]
-                    .filter(Boolean)
-                    .join(', ');
-                  if (!query) return;
-                  try {
-                    const matches = await geocodeLandmark(query);
-                    if (matches.length > 0) {
-                      setForm((p) => ({
-                        ...p,
-                        latitude: Number(matches[0].lat.toFixed(6)),
-                        longitude: Number(matches[0].lng.toFixed(6)),
-                      }));
-                    }
-                  } catch {
-                    // user can click map manually
-                  }
-                }}
-                className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                disabled={locatingMap || !mapQuery.trim()}
+                onClick={() =>
+                  locateBestQuery([
+                    form.city && !mapQuery.toLowerCase().includes(form.city.toLowerCase())
+                      ? `${mapQuery}, ${form.city}`
+                      : mapQuery,
+                    mapQuery,
+                  ])
+                }
+                className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600 disabled:opacity-50"
               >
-                Auto-Locate from Address
+                Find on Map
               </button>
             </div>
+
+            {mapMatches.length > 1 && (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {mapMatches.map((m, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setForm((p) => ({
+                        ...p,
+                        latitude: Number(m.lat.toFixed(6)),
+                        longitude: Number(m.lng.toFixed(6)),
+                      }));
+                      setMapStatus(`Pinned: ${m.label}`);
+                    }}
+                    className="rounded-md bg-slate-100 px-2 py-1 text-slate-700 hover:bg-indigo-50"
+                  >
+                    {m.label.split(',').slice(0, 3).join(', ')}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {mapStatus && (
+              <p className="rounded-lg bg-indigo-50/70 px-3 py-1.5 text-[11px] font-medium text-indigo-800">
+                {mapStatus}
+              </p>
+            )}
 
             <MapPinPicker
               latitude={form.latitude}

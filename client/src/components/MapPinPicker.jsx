@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import L from 'leaflet';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
 const markerIcon = L.divIcon({
   className: 'custom-price-marker',
@@ -24,6 +25,14 @@ function ClickPicker({ onChange }) {
   return null;
 }
 
+function MapViewSync({ lat, lng }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng], Math.max(map.getZoom(), 14), { animate: true });
+  }, [lat, lng, map]);
+  return null;
+}
+
 export default function MapPinPicker({ latitude, longitude, onChange }) {
   const lat = Number(latitude) || 12.9352;
   const lng = Number(longitude) || 77.6245;
@@ -35,8 +44,19 @@ export default function MapPinPicker({ latitude, longitude, onChange }) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
+        <MapViewSync lat={lat} lng={lng} />
         <ClickPicker onChange={onChange} />
-        <Marker position={[lat, lng]} icon={markerIcon} />
+        <Marker
+          position={[lat, lng]}
+          icon={markerIcon}
+          draggable
+          eventHandlers={{
+            dragend(e) {
+              const pos = e.target.getLatLng();
+              onChange(Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6)));
+            },
+          }}
+        />
       </MapContainer>
     </div>
   );
